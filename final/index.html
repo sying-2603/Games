@@ -444,6 +444,18 @@ body.answering .board { box-shadow: inset 0 0 0 2px var(--copper), 0 12px 30px r
 .eq-k { border: 0; border-radius: 8px; padding: clamp(8px, 1.8cqi, 14px) 0; background: var(--slab-2); color: inherit; font-size: clamp(16px, 3cqi, 22px); font-weight: 800; cursor: pointer; } .eq-k.op { background: #3a4a6a; }
 .eq-res { display: grid; gap: 6px; justify-items: center; }
 .rf-eq { max-width: 260px; } .rf-eq .eq-t { font-size: 13px; }
+.du-clock { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 6px 12px 8px; border-radius: 12px; background: var(--slab-2, #26302e); box-shadow: inset 0 0 0 1.5px #3a4745; width: 100%; max-width: 560px; margin: 0 auto; }
+.du-clock .du-cl-l { font-size: clamp(13px, 2.2cqi, 16px); color: var(--muted); font-weight: 700; }
+.du-clock .du-cl-t { font-size: clamp(20px, 4.2cqi, 30px); font-variant-numeric: tabular-nums; font-family: var(--font-display); }
+.du-clock .du-cl-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; display: block; }
+.du-clock .du-cl-bar em { display: block; height: 100%; background: #8a9693; transition: width .9s linear; }
+.du-clock.mine { box-shadow: inset 0 0 0 2px var(--copper); } .du-clock.mine .du-cl-l { color: var(--copper); } .du-clock.mine .du-cl-bar em { background: var(--copper); }
+.du-clock.warn { box-shadow: inset 0 0 0 2px #e0413a; animation: duBlink 1s infinite; } .du-clock.warn .du-cl-t { color: #ff7a72; } .du-clock.warn .du-cl-bar em { background: #e0413a; }
+@keyframes duBlink { 50% { background: rgba(224,65,58,.18); } }
+.du-clock.nl .du-cl-t { font-size: clamp(14px, 2.4cqi, 18px); color: var(--muted); font-family: inherit; }
+.eq-row.input .eq-t { cursor: pointer; } .eq-row.input .eq-t.cur { box-shadow: inset 0 0 0 3px var(--copper), 0 0 0 2px var(--copper); transform: translateY(-2px); }
+.eq-row.past { cursor: pointer; }
+.du-hint small { color: var(--muted); font-size: .85em; }
 .next-box { background: var(--stone); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
 .next-cap { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
 .next-lv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -2053,6 +2065,7 @@ window.CJ = (() => {
       p: this.p, step: this.step, round: this.round, first: this.first, turn: this.turn, forced: this.forced,
       actor: this.step === 'play' && !this.waitingOrder() ? this.actor() : null,
       left: this.deadline ? Math.max(0, this.deadline - now) : 0,
+      total: this.step === 'arrange' || (this.step === 'play' && this.waitingOrder()) ? ARRANGE_MS : this.step === 'play' ? MOVE_MS : 0,
       pieces: this.pieces, pub, last: this.last, score: this.score, log: this.log, rw: this.rw, moves: this.moves,
     };
   };
@@ -2221,6 +2234,130 @@ window.CL = (() => {
     return { ...full(7, 7), pre: {} };
   }
 
+  // ---- 혼자 하기: 컴퓨터가 말을 모두 놓은 판 (풀 수 있거나, 불가능하거나) ----
+  function makeShape(tier, R0) {
+    if (tier <= 1) return R0() < 0.5 ? full(7, 7) : randWalls(7, 7, 1, R0);
+    if (tier === 2) return R0() < 0.5 ? randWalls(8, 8, 2 + Math.floor(R0() * 2), R0) : randWalls(9, 9, 3, R0);
+    const k = Math.floor(R0() * 4);
+    return k === 0 ? maskFromArt(SPIRAL) : k === 1 ? stair(R0) : k === 2 ? bar() : randWalls(9, 9, 4, R0);
+  }
+  // 겹치지 않는 무작위 경로를 깔아 두고 양 끝에 말을 놓으면 반드시 풀 수 있는 판이 된다
+  function layPaths(m, letters, R0) {
+    const used = new Uint8Array(m.R * m.C); for (let i = 0; i < used.length; i++) if (!m.open[i]) used[i] = 1;
+    const paths = {};
+    for (const L of letters) {
+      let best = null;
+      for (let t = 0; t < 60 && !best; t++) {
+        const free = []; for (let i = 0; i < used.length; i++) if (!used[i]) free.push(i);
+        if (!free.length) return null;
+        const want = MIN_LEN + Math.floor(R0() * 6);
+        const path = [free[Math.floor(R0() * free.length)]]; const inP = new Set(path);
+        while (path.length < want) {
+          const cur = path[path.length - 1];
+          // 다른 경로 칸·자기 경로 칸에 닿지 않는 쪽으로 (자기 경로와 붙으면 지름길이 생겨 덜 꼬인다)
+          const opts = nb(m, cur).filter((j) => !used[j] && !inP.has(j) && nb(m, j).every((x) => x === cur || !inP.has(x)));
+          if (!opts.length) break;
+          const j = opts[Math.floor(R0() * opts.length)]; path.push(j); inP.add(j);
+        }
+        if (path.length >= MIN_LEN && dist(m, path[0], path[path.length - 1]) >= 2) best = path;
+      }
+      if (!best) return null;
+      best.forEach((i) => (used[i] = 1)); paths[L] = best;
+    }
+    return paths;
+  }
+  const SOLO_N = { 1: 5, 2: 7, 3: 8 };
+  function shuffleR(arr, R0) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R0() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  // 풀 수 있는 판 (경로를 먼저 깔고 양 끝에 말)
+  function soloLayout(tier, seed) {
+    const R0 = rng(seed >>> 0);
+    for (let t = 0; t < 80; t++) {
+      const m = makeShape(tier, R0);
+      const nOpen = m.open.reduce((x, y) => x + y, 0);
+      const pre = tier <= 1 ? ['Y'] : tier === 2 ? [R0() < 0.5 ? 'X' : 'Y'] : ['X', 'Y'];
+      const cols = shuffleR(POOL, R0);
+      const n = Math.min(SOLO_N[tier] || 6, Math.floor(nOpen / 8.5)) - pre.length;
+      const paths = layPaths(m, pre.concat(cols.slice(0, Math.max(2, n))), R0); if (!paths) continue;
+      const pieces = {};
+      Object.entries(paths).forEach(([L, p]) => { pieces[p[0]] = L; pieces[p[p.length - 1]] = L; });
+      return { m: { R: m.R, C: m.C, open: m.open }, pieces, paths, R0 };
+    }
+    return null;
+  }
+  // 말 하나를 옮기는 k번째 후보
+  function moveCandidates(lay, upto) {
+    const { m, pieces, R0 } = lay, out = [];
+    const movable = Object.keys(pieces).map(Number).filter((i) => POOL.includes(pieces[i]));
+    const empties = m.open.map((v, i) => (v && !pieces[i] ? i : -1)).filter((i) => i >= 0);
+    for (let k = 0; k <= upto; k++) {
+      const from = movable[Math.floor(R0() * movable.length)], to = empties[Math.floor(R0() * empties.length)];
+      const L = pieces[from], partner = Object.keys(pieces).map(Number).find((j) => j !== from && pieces[j] === L);
+      const np = { ...pieces }; delete np[from]; np[to] = L;
+      out.push({ np, ok: dist(m, to, partner) >= 3 });
+    }
+    return out;
+  }
+  // 미리 계산해 둔 "불가능한 판" 번호 (번호: [판 번호, 옮기기 후보 번호])
+  const SOLO_IMP = {"1":[[1,1],[2,4],[3,6],[4,2],[5,2],[6,0],[7,0],[8,1],[9,1],[10,1],[11,1],[12,5],[13,0],[14,2],[15,0],[16,1],[17,6],[18,0],[19,0],[20,0],[21,0],[22,0],[23,3],[24,3],[25,1],[26,0],[27,5],[28,3],[29,9],[30,0],[31,1],[32,0],[33,2],[34,0],[35,1],[36,2],[37,2],[38,1],[39,0],[40,2],[41,0],[42,5],[43,1],[44,0],[45,1],[46,0],[47,0],[48,0],[49,0],[50,0],[51,1],[52,0],[53,0],[54,0],[55,15],[56,0],[57,2],[58,0],[59,1],[60,1],[61,0],[62,1],[63,2],[64,0],[65,0],[66,0],[67,4],[68,0],[69,0],[70,6],[71,0],[72,0],[73,1],[74,4],[75,0],[76,0],[77,1],[78,0],[79,1],[80,0],[81,0],[82,0],[83,3],[84,1],[85,0],[86,0],[87,2],[88,5],[89,0],[90,1],[91,0],[92,1],[93,0],[94,3],[95,1],[96,0],[97,3],[98,1],[99,0],[100,12],[101,1],[102,0],[103,1],[104,0],[105,7],[106,13],[107,1],[108,0],[109,1],[110,0],[111,0],[112,3],[113,0],[114,0],[115,0],[116,1],[117,0],[118,1],[119,0],[120,0],[121,1],[122,0],[123,0],[124,0],[125,1],[126,0],[127,0],[128,1],[129,0],[130,1],[131,1],[132,1],[133,1],[134,1],[135,1],[136,4],[137,0],[138,2],[139,19],[140,1],[141,2],[142,0],[143,0],[144,5],[145,1],[146,5],[147,0],[148,1],[149,1],[150,1]],"2":[[1,1],[2,0],[3,0],[4,0],[5,0],[6,3],[7,0],[8,0],[9,1],[10,0],[12,1],[13,0],[14,12],[15,17],[16,39],[17,1],[18,0],[19,3],[20,1],[21,2],[22,0],[23,0],[24,2],[25,1],[26,9],[27,1],[28,5],[29,0],[31,1],[32,3],[33,2],[34,0],[35,0],[36,0],[37,0],[38,3],[39,8],[40,0],[41,2],[43,7],[44,3],[45,0],[46,0],[47,0],[49,0],[50,4],[51,8],[52,1],[53,2],[54,3],[55,2],[56,0],[57,9],[58,1],[59,0],[60,2],[61,2],[62,0],[63,0],[64,10],[65,2],[66,3],[67,19],[68,5],[69,0],[70,5],[71,2],[72,0],[73,2],[74,5],[75,1],[76,1],[77,0],[78,2],[79,1],[80,0],[81,0],[82,1],[83,0],[84,0],[85,1],[86,9],[88,9],[89,1],[90,0],[91,9],[92,1],[93,5],[94,7],[95,0],[96,18],[97,0],[98,7],[99,0],[100,0],[101,1],[102,0],[103,1],[104,0],[105,0],[107,1],[108,12],[109,4],[110,5],[112,1],[113,1],[114,0],[115,2],[117,0],[118,0],[119,0],[120,18],[121,16],[122,2],[123,1],[124,2],[125,1],[126,12],[127,0],[128,0],[129,0],[130,11],[131,21],[132,1],[133,0],[134,0],[135,0],[137,5],[138,11],[139,2],[140,2],[141,1],[142,1],[143,2],[144,4],[145,0],[146,12],[147,0],[148,1],[150,0],[151,3],[152,0],[153,1],[154,3],[155,3],[156,0],[157,1],[158,0],[159,38],[161,11]],"3":[[1,1],[2,21],[5,20],[6,7],[7,5],[8,10],[19,1],[21,8],[22,0],[25,1],[28,0],[33,2],[37,5],[38,1],[40,1],[41,10],[42,7],[43,1],[46,0],[53,1],[54,17],[56,27],[58,1],[59,12],[60,1],[64,5],[72,29],[81,2],[84,3],[85,13],[89,1],[92,10],[96,0],[98,3],[105,2],[108,36],[110,30],[112,0],[118,9],[122,3],[123,0],[124,1],[127,2],[129,1],[130,0],[134,1],[140,2],[144,9],[152,2],[153,1],[154,0],[155,0],[156,24],[158,0]]};
+  function makeSoloBoard(tier, n) {
+    const hit = (SOLO_IMP[tier] || []).find((x) => x[0] === n);
+    const lay = soloLayout(tier, n * 2654435761 + tier);
+    if (!lay) return { ...full(7, 7), pieces: {}, possible: true, paths: {} };
+    if (hit) { const c = moveCandidates(lay, hit[1])[hit[1]]; return { ...lay.m, pieces: c.np, possible: false, paths: null }; }
+    return { ...lay.m, pieces: lay.pieces, possible: true, paths: lay.paths };
+  }
+  // (오프라인) 불가능한 판 찾기
+  function findImpossible(tier, n, budget = 600000) {
+    const lay = soloLayout(tier, n * 2654435761 + tier); if (!lay) return -1;
+    const cands = moveCandidates(lay, 39);
+    for (let k = 0; k < cands.length; k++) {
+      const { np, ok } = cands[k]; if (!ok) continue;
+      let trivial = false;
+      for (const X of new Set(Object.values(np))) {
+        const one = {}, others = {};
+        Object.entries(np).forEach(([c, v]) => { if (v === X) one[c] = v; else others[c] = v; });
+        const mm = { R: lay.m.R, C: lay.m.C, open: lay.m.open.map((o, i) => (others[i] ? 0 : o)) };
+        if (solve(mm, one, 20000).ok === false) { trivial = true; break; }
+      }
+      if (trivial) continue;
+      const r = solve(lay.m, np, budget);
+      if (r.ok === false) return k;
+    }
+    return -1;
+  }
+  function Solo(now, opt = {}) {
+    this.p = ['me', 'cpu']; this.cpu = 'cpu'; this.tier = opt.tier || 2; this.solo = true;
+    const b = makeSoloBoard(this.tier, opt.n || 1);
+    this.board = { R: b.R, C: b.C, open: b.open }; this.pieces = b.pieces; this.possible = b.possible; this.answer = b.paths;
+    this.step = 'prove'; this.start = now; this.deadline = now + PROVE_MS; this.result = null; this.score = { me: 0, cpu: 0 }; this.log = [];
+  }
+  Solo.prototype.finish = function (w, why, paths, now) {
+    this.score[w] = 1; this.result = { w, why, paths: paths || null, possible: this.possible, ms: now - this.start };
+    this.step = 'end'; this.deadline = 0;
+  };
+  Solo.prototype.reveal = function () { return this.possible ? this.answer : null; };
+  Solo.prototype.act = function (c, a, now) {
+    if (c !== 'me' || this.step !== 'prove') return false;
+    if (a.t === 'proof') {
+      const paths = {}; Object.entries(a.paths || {}).forEach(([L, p]) => (paths[L] = (Array.isArray(p) ? p : Object.values(p)).map(Number)));
+      if (checkProof(this.board, this.pieces, paths)) return false;
+      this.finish('me', 'proved', paths, now); return true;
+    }
+    if (a.t === 'declare') { if (this.possible) this.finish('cpu', 'wrongdecl', this.reveal(), now); else this.finish('me', 'rightdecl', null, now); return true; }
+    if (a.t === 'giveup') { this.finish('cpu', 'giveup', this.reveal(), now); return true; }
+    return false;
+  };
+  Solo.prototype.tick = function (now) { if (this.step === 'prove' && now >= this.deadline) { this.finish('cpu', 'timeout', this.reveal(), now); return true; } return false; };
+  Solo.prototype.winner = function () { return this.result ? this.result.w : null; };
+  Solo.prototype.view = function (now) {
+    return {
+      solo: true, p: this.p, step: this.step, round: 1, prover: this.step === 'prove' ? 'me' : null, decl: null,
+      left: this.deadline ? Math.max(0, this.deadline - now) : 0, total: PROVE_MS,
+      R: this.board.R, C: this.board.C, open: this.board.open.join(''), pieces: this.pieces, preset: [], last: [],
+      score: this.score, log: this.log, result: this.result,
+    };
+  };
+
   // ---- 컴퓨터 ----
   function poolLeft(pieces) { const cnt = {}; POOL.forEach((L) => (cnt[L] = 2)); Object.values(pieces).forEach((L) => { if (cnt[L] != null) cnt[L]--; }); return cnt; }
   function randomPlacement(m, pieces, n, R0) {
@@ -2358,7 +2495,7 @@ window.CL = (() => {
   Match.prototype.view = function (now) {
     return {
       p: this.p, step: this.step, round: this.round, first: this.first, turn: this.turn, need: this.need, placed: this.placed,
-      left: this.deadline ? Math.max(0, this.deadline - now) : 0,
+      left: this.deadline ? Math.max(0, this.deadline - now) : 0, total: this.step === 'place' ? PLACE_MS : this.step === 'prove' ? PROVE_MS : this.step === 'choose' ? CHOOSE_MS : 0,
       R: this.board.R, C: this.board.C, open: this.board.open.join(''), pieces: this.pieces, preset: this.preset, last: this.last,
       decl: this.step === 'prove' ? this.decl : null, prover: this.step === 'prove' ? this.prover : null,
       chooser: this.step === 'choose' ? this.chooser : null,
@@ -2366,9 +2503,16 @@ window.CL = (() => {
     };
   };
   const validSeed = (v) => [1, 2, 3].includes(Math.floor(v / 1e6)) && v % 1e6 > 0;
-  const makeSeed = (tier) => ([1, 2, 3].includes(tier) ? tier : 2) * 1e6 + 1 + Math.floor(Math.random() * 999998);
+  const makeSeed = (tier) => {
+    tier = [1, 2, 3].includes(tier) ? tier : 2;
+    const imp = SOLO_IMP[tier] || [], set = new Set(imp.map((x) => x[0]));
+    let n;
+    if (imp.length && Math.random() < 0.45) n = imp[Math.floor(Math.random() * imp.length)][0];
+    else do { n = 1 + Math.floor(Math.random() * 999998); } while (set.has(n));
+    return tier * 1e6 + n;
+  };
   function puzzle(seed) { if (!validSeed(seed)) seed = 2e6 + 1; const tier = Math.floor(seed / 1e6); return { seed, tier, level: tier, levelName: TIERS[tier].name }; }
-  return { COLORS, POOL, MIN_LEN, PLACE_MS, PROVE_MS, TIERS, nb, dist, solve, checkProof, makeBoard, poolLeft, aiDecide, Match, validSeed, makeSeed, puzzle, rng };
+  return { Solo, makeSoloBoard, findImpossible, SOLO_IMP, COLORS, POOL, MIN_LEN, PLACE_MS, PROVE_MS, TIERS, nb, dist, solve, checkProof, makeBoard, poolLeft, aiDecide, Match, validSeed, makeSeed, puzzle, rng };
 })();
 
 // ---------- 수식 신호등 엔진 ----------
@@ -2476,12 +2620,12 @@ window.EQ = (() => {
   // ---- 한 판 진행 ----
   // 단계: setup(정답 수식 제출) → turn(동시에 답안 제출) → 모두 맞히면 end / 동시 정답이면 재경기
   function Match(players, now, opt = {}) {
-    this.p = players.slice(); this.cpu = opt.cpu || null; this.tier = opt.tier || 2;
+    this.p = players.slice(); this.cpu = opt.cpu || null; this.tier = opt.tier || 2; this.limit = this.tier >= 3; // 어려움만 5분 제한
     this.round = 1; this.games = 0; this.start(now);
   }
   Match.prototype.start = function (now) {
     this.secret = {}; this.hist = {}; this.p.forEach((c) => (this.hist[c] = []));
-    this.step = 'setup'; this.deadline = now + SETUP_MS; this.turn = 0; this.pend = {}; this.win = null; this.games++;
+    this.step = 'setup'; this.deadline = this.limit ? now + SETUP_MS : 0; this.turn = 0; this.pend = {}; this.win = null; this.games++;
     if (this.cpu) this.secret[this.cpu] = generate(this.tier);
   };
   Match.prototype.other = function (c) { return this.p[0] === c ? this.p[1] : this.p[0]; };
@@ -2504,7 +2648,7 @@ window.EQ = (() => {
     }
     return false;
   };
-  Match.prototype.beginTurn = function (now) { this.step = 'turn'; this.turn++; this.pend = {}; this.deadline = now + TURN_MS; };
+  Match.prototype.beginTurn = function (now) { this.step = 'turn'; this.turn++; this.pend = {}; this.deadline = this.limit ? now + TURN_MS : 0; };
   Match.prototype.resolve = function (now) {
     const solved = [];
     this.guessers().forEach((c) => {
@@ -2519,6 +2663,7 @@ window.EQ = (() => {
     this.beginTurn(now);
   };
   Match.prototype.tick = function (now) {
+    if (!this.deadline) return false;
     if (this.step === 'setup' && now >= this.deadline) {
       // 정답을 못 낸 사람은 무작위 수식이 정해진다
       this.p.forEach((c) => { if (!this.secret[c]) this.secret[c] = generate(2); });
@@ -2531,7 +2676,7 @@ window.EQ = (() => {
   Match.prototype.winner = function () { return this.win; };
   Match.prototype.view = function (now) {
     return {
-      p: this.p, step: this.step, turn: this.turn, games: this.games, cpu: this.cpu,
+      p: this.p, step: this.step, turn: this.turn, games: this.games, cpu: this.cpu, limit: this.limit, total: this.step === 'setup' ? SETUP_MS : TURN_MS,
       left: this.deadline ? Math.max(0, this.deadline - now) : 0,
       ready: this.p.filter((c) => this.secret[c]), sent: Object.keys(this.pend),
       hist: this.hist, win: this.win,
@@ -2702,7 +2847,7 @@ const GAMES = {
     tips: ['카드 배치: 쓸 순서대로 카드를 눌러요. "무작위"도 있어요.', '이동: 빛나는 내 말을 누르고, 표시된 칸을 눌러요.', '90초 안에 못 움직이면 상대가 내 말을 대신 움직여요.'],
   },
   cl: {
-    id: 'cl', name: '컬러 링크', hash: 'l', duel: true, noRecord: true, noOriginal: true, vsCpu: true, final: true,
+    id: 'cl', name: '컬러 링크', hash: 'l', duel: true, noRecord: true, noOriginal: true, final: true, soloName: '컴퓨터가 놓은 판 풀기',
     puzzle: (s) => CL.puzzle(s), makeSeed: (lv) => CL.makeSeed(lv),
     levels: [
       { v: 1, name: '쉬움', sub: '7×7 네모 판', stars: '★' },
@@ -2710,22 +2855,22 @@ const GAMES = {
       { v: 3, name: '어려움', sub: '나선 · 계단 · 막대 판', stars: '★★★' },
     ],
     levelLabel: '판', defaultLevel: 2, tierOf: (p) => p.tier, validSeed: (v) => CL.validSeed(v), roundMs: () => 3600000,
-    blurb: '결승 2회전. 같은 색끼리 6칸 이상 겹치지 않게 이을 수 있도록 번갈아 말을 놓아요. 상대 판이 불가능하면 선언! 5라운드 3점 먼저.',
+    blurb: '결승 2회전. 혼자 할 때는 컴퓨터가 말을 모두 놓은 판을 5분 안에 이어서 증명하거나, 이을 수 없으면 불가능을 선언해요. 친구와는 번갈아 말을 놓아요.',
     rules: ['14색 말(A~N, 각 2개)을 번갈아 놓아요. 첫 차례 1개, 그다음부터 서로 다른 색 2개.', '같은 색 두 말은 6칸 이상의 경로로 이어질 수 있어야 하고, 경로끼리 겹치면 안 돼요.', '상대가 놓은 판을 이을 수 없다면 불가능을 선언해요. 놓은 사람이 5분 안에 증명하면 그쪽이 1점, 못 하면 선언한 쪽이 1점.', '3분 안에 못 놓으면 그 라운드는 패배. 3점 먼저 얻으면 승리.'],
-    tips: ['놓기: 아래에서 색을 고르고 빈 칸을 눌러요. 다 놓았으면 "배치 완료".', '증명: 말에서 시작해 칸을 따라 끌어서 선을 그려요. 짝이 없는 색은 6칸 이상 그린 끝에 짝이 놓여요.'],
+    tips: ['혼자 풀기: 컴퓨터가 놓은 판을 5분 안에 이어 증명하거나 불가능을 선언해요. 판은 이어지는 판일 수도, 불가능한 판일 수도 있어요.', '놓기(친구와): 아래에서 색을 고르고 빈 칸을 눌러요. 다 놓았으면 "배치 완료".', '증명: 말에서 시작해 칸을 따라 끌어서 선을 그려요. 짝이 없는 색은 6칸 이상 그린 끝에 짝이 놓여요.'],
   },
   eq: {
     id: 'eq', name: '수식 신호등', hash: 'q', duel: true, noRecord: true, noOriginal: true, final: true, soloName: '컴퓨터 수식 맞히기',
     puzzle: (s) => EQ.puzzle(s), makeSeed: (lv) => EQ.makeSeed(lv),
     levels: [
-      { v: 1, name: '쉬움', sub: '+ − 만', stars: '★' },
-      { v: 2, name: '보통', sub: '× ÷ 까지', stars: '★★' },
-      { v: 3, name: '어려움', sub: '^ · 등호 2개', stars: '★★★' },
+      { v: 1, name: '쉬움', sub: '+ − 만 · 시간 무제한', stars: '★' },
+      { v: 2, name: '보통', sub: '× ÷ 까지 · 시간 무제한', stars: '★★' },
+      { v: 3, name: '어려움', sub: '^ · 등호 2개 · 5분 제한', stars: '★★★' },
     ],
     levelLabel: '수식', defaultLevel: 2, tierOf: (p) => p.tier, validSeed: (v) => EQ.validSeed(v), roundMs: () => 3600000,
     blurb: '결승 3회전. 9칸짜리 정답 수식을 만들고, 빨강·노랑·초록 힌트로 상대의 수식을 먼저 맞히면 이겨요.',
     rules: ['5분 안에 9칸짜리 정답 수식을 몰래 만들어요 (0~9, + − × ÷ = ^).', '매 차례 상대 수식을 추리해 9칸을 내요. 칸마다 색으로 알려줘요.', '초록: 자리까지 맞음 · 노랑: 있지만 자리가 다름 · 빨강: 없음.', '모든 칸이 초록이면 승리. 둘이 같은 차례에 맞히면 재경기.'],
-    tips: ['아래 버튼으로 수식을 입력해요. 정답 수식은 "자동 만들기"도 있어요.', '정답 수식은 기호를 연달아 쓰거나 0으로 시작하는 수를 쓸 수 없어요. ^가 ×÷보다 먼저 계산돼요.'],
+    tips: ['칸을 눌러 고른 뒤 아래 버튼으로 입력해요 (PC는 키보드도 돼요). 지난 답안을 누르면 그대로 불러와요.', '어려움은 정답 수식과 답안을 각각 5분 안에 내야 해요. 쉬움·보통은 시간 제한이 없어요.', '정답 수식은 "자동 만들기"도 있어요.', '정답 수식은 기호를 연달아 쓰거나 0으로 시작하는 수를 쓸 수 없어요. ^가 ×÷보다 먼저 계산돼요.'],
   },
 };
 const BOARD_GAMES = ['fence', 'sym'];
@@ -4783,8 +4928,23 @@ function duelStart(game, me, send, solo) {
 function duelSetView(v) { if (!du) return; const prev = du.view; du.view = v; DUELS[du.game].draw(du, prev); }
 function duelTimer(left) {
   const v = du && du.view; if (!v) return;
+  const nl = v.limit === false && (v.step === 'setup' || v.step === 'turn');
   $('timerLabel').textContent = DUELS[du.game].timerLabel(du, v);
-  $('timer').firstChild.nodeValue = v.step === 'end' ? '끝' : fmt(Math.max(0, left));
+  $('timer').firstChild.nodeValue = v.step === 'end' ? '끝' : nl ? '—' : fmt(Math.max(0, left));
+  // 판 위 시계
+  const box = $('duelBoard').querySelector('.du-clock'); if (!box || nl) return;
+  const t = box.querySelector('.du-cl-t'), bar = box.querySelector('.du-cl-bar em');
+  if (t) t.textContent = fmt(Math.max(0, left));
+  if (bar && v.total) bar.style.width = Math.max(0, Math.min(100, (left / v.total) * 100)) + '%';
+  box.classList.toggle('warn', left < 15000 && left > 0);
+}
+// 판 위에 크게 보이는 남은 시간
+function duelClock(d, v) {
+  if (v.step === 'end') return '';
+  const lbl = DUELS[d.game].timerLabel(d, v), nl = v.limit === false && (v.step === 'setup' || v.step === 'turn');
+  const mine = /^내 |정답 수식|번째 답안|증명|카드 배치/.test(lbl) && !(v.step === 'prove' && v.prover && v.prover !== d.me);
+  const pct = v.total ? Math.max(0, Math.min(100, (v.left / v.total) * 100)) : 0;
+  return `<div class="du-clock${mine ? ' mine' : ''}${nl ? ' nl' : ''}"><span class="du-cl-l">${esc(lbl)}</span><b class="du-cl-t">${nl ? '시간 제한 없음' : fmt(v.left || 0)}</b>${nl || !v.total ? '' : `<i class="du-cl-bar"><em style="width:${pct}%"></em></i>`}</div>`;
 }
 function duelCreate(game, players, first, now, opt) {
   if (game === 'cj') return new CJ.Match(players, first, now, opt);
@@ -4796,7 +4956,7 @@ function soloDuelTick() {
   if (!solo || solo.done || !du || !solo.gm) return;
   const now = Date.now(), m = solo.gm;
   let changed = m.tick(now);
-  const wantsCpu = m.cpuStep && DUELS[solo.game].cpuTurn(m);
+  const wantsCpu = !!m.cpuStep && DUELS[solo.game].cpuTurn(m);
   if (wantsCpu && !solo.aiAt) solo.aiAt = now + 700 + Math.random() * 900;
   if (!wantsCpu) solo.aiAt = 0;
   if (wantsCpu && solo.aiAt && now >= solo.aiAt) { solo.aiAt = 0; if (m.cpuStep(now)) changed = true; }
@@ -4829,7 +4989,7 @@ function duelSolo(game, p) {
   }, { level: p.tier });
   setMeta(p, '');
   const first = Math.random() < 0.5 ? 'me' : 'cpu';
-  solo.gm = duelCreate(game, ['me', 'cpu'], first, now, { cpu: 'cpu', level: p.tier, tier: p.tier });
+  solo.gm = game === 'cl' ? new CL.Solo(now, { tier: p.tier, n: p.seed % 1e6 }) : duelCreate(game, ['me', 'cpu'], first, now, { cpu: 'cpu', level: p.tier, tier: p.tier });
   if (game === 'eq') solo.gm.act('me', { t: 'secret', s: EQ.generate(1) }, now); // 혼자 할 때는 내 수식이 필요 없다
   solo.p = p; solo.aiAt = 0;
   duelSetView(solo.gm.view(now));
@@ -4875,7 +5035,7 @@ const DUEL_CJ = {
     if (!mine.need && L.order == null && mine.cur == null) L.order = null;
     if (mine.need && L.order && L.sentRound === v.round && L.sentLeft === 0) { /* 다시 배치해야 함 */ }
     const colorName = mySide === 0 ? '빨강' : '파랑';
-    let html = dTop(v, me, opp, `R${v.round} · 2선승`);
+    let html = dTop(v, me, opp, `R${v.round} · 2선승`) + duelClock(d, v);
     // 판
     const pieceAt = {}; v.pieces.forEach((p) => (pieceAt[p.r * 6 + p.c] = p));
     const actorMe = v.step === 'play' && v.actor === me;
@@ -4964,8 +5124,9 @@ const DUEL_CJ = {
 // ---------------------------------------------------------------- 컬러 링크
 function clPiece(L, extra = '') { return `<span class="cl-pc${L === 'Y' ? ' y' : L === 'X' ? ' x' : ''}" style="--pc:${CL.COLORS[L]}" ${extra}>${L}</span>`; }
 const DUEL_CL = {
-  cpuTurn: (m) => (m.step === 'place' && m.turn === 'cpu') || (m.step === 'prove' && m.prover === 'cpu'),
-  timerLabel: (d, v) => (v.step === 'place' ? (v.turn === d.me ? '내 차례' : '상대 차례') : v.step === 'prove' ? '증명' : v.step === 'choose' ? '선후공 선택' : '결과'),
+  cpuTurn: (m) => !m.solo && ((m.step === 'place' && m.turn === 'cpu') || (m.step === 'prove' && m.prover === 'cpu')),
+  timerLabel: (d, v) => (v.solo ? (v.step === 'prove' ? '증명 · 선언' : '결과') : v.step === 'place' ? (v.turn === d.me ? '내 차례' : '상대 차례') : v.step === 'prove' ? (v.prover === d.me ? '증명' : '상대 증명 중') : v.step === 'choose' ? '선후공 선택' : '결과'),
+  soloTitle: (v, w) => (w === 'me' ? '🎉 성공!' : '아쉬워요'),
   init(d) { d.local = { tent: [], color: null, paths: {}, draw: null }; },
   draw(d, prev) {
     const v = d.view, me = d.me, opp = duelOpp(v), L = d.local;
@@ -4993,10 +5154,16 @@ const DUEL_CL = {
       if (k === 'Y') svg += `<polyline points="${pts}" stroke="#222" class="yb"/>`;
       svg += `<polyline points="${pts}" stroke="${CL.COLORS[k]}" ${k === 'Y' ? 'class="yl"' : ''}/>`;
     });
-    let html = dTop(v, me, opp, `R${v.round} · 3점 먼저`);
+    let html = (v.solo ? `<div class="du-top"><span class="du-rd">컴퓨터가 놓은 판 · ${v.pieces ? new Set(Object.values(v.pieces)).size : 0}색</span></div>` : dTop(v, me, opp, `R${v.round} · 3점 먼저`)) + duelClock(d, v);
     html += `<div class="cl-boardwrap"><div class="cl-board" style="--R:${v.R};--C:${v.C}">${cells}<svg class="cl-svg" viewBox="0 0 ${v.C} ${v.R}" preserveAspectRatio="none">${svg}</svg></div></div>`;
     let hint = '', ctl = '';
-    if (v.step === 'place') {
+    if (v.solo) {
+      if (v.step === 'prove') {
+        const err = CL.checkProof({ R: v.R, C: v.C, open: [...open].map(Number) }, v.pieces, L.paths);
+        hint = `컴퓨터가 말을 모두 놓았어요. 5분 안에 <b>모든 색을 이어 증명</b>하거나, 이을 수 없는 판이면 <b>불가능 선언</b>을 하세요. 말에서 시작해 칸을 따라 끌면 선이 그려져요.<br><span class="${err ? 'warn' : 'okc'}">${err ? esc(err) : '모든 경로가 맞아요! 증명 제출을 누르세요'}</span>`;
+        ctl = `<button class="btn danger" id="clDeclare" type="button">불가능 선언</button><button class="btn ghost" id="clReset" type="button">지우기</button><button class="btn primary" id="clProve" type="button" ${err ? 'disabled' : ''}>증명 제출</button>`;
+      } else if (v.result) hint = DUEL_CL.soloWhy(v.result);
+    } else if (v.step === 'place') {
       if (myPlace) {
         const need = v.need, cnt = CL.poolLeft(pieces);
         hint = v.placed === 0 ? '첫 차례: 말 1개를 놓아요' : `서로 다른 색 말 ${need}개를 놓아요 (${L.tent.length}/${need}). 상대 판이 이을 수 없다면 <b>불가능</b>을 선언하세요`;
@@ -5064,7 +5231,7 @@ const DUEL_CL = {
     if (b) {
       if (b.id === 'clUndo') { L.tent.pop(); DUEL_CL.draw(d); return; }
       if (b.id === 'clPlace') { if (L.tent.length === v.need) { d.send({ t: 'place', items: L.tent.slice() }); L.tent = []; L.color = null; } return; }
-      if (b.id === 'clDeclare') { if (confirm('상대가 놓은 판을 이을 수 없다고 선언할까요?')) d.send({ t: 'declare' }); return; }
+      if (b.id === 'clDeclare') { if (confirm(v.solo ? '이 판은 이을 수 없다고 선언할까요?' : '상대가 놓은 판을 이을 수 없다고 선언할까요?')) d.send({ t: 'declare' }); return; }
       if (b.id === 'clGiveup') { if (confirm('증명을 포기할까요? 상대가 1점을 얻어요.')) d.send({ t: 'giveup' }); return; }
       if (b.id === 'clReset') { L.paths = {}; L.draw = null; DUEL_CL.draw(d); return; }
       if (b.id === 'clProve') { d.send({ t: 'proof', paths: L.paths }); return; }
@@ -5078,7 +5245,12 @@ const DUEL_CL = {
       L.tent.push({ k: L.color, i }); L.color = null; DUEL_CL.draw(d);
     }
   },
+  soloWhy(r) {
+    const t = r.ms ? ` · ${fmt(r.ms)}` : '';
+    return { proved: `🎉 모든 색을 이었어요${t}`, rightdecl: `🎉 정말 이을 수 없는 판이었어요. 선언 성공${t}`, wrongdecl: '이을 수 있는 판이었어요. 판에 정답 경로를 보여 드려요', timeout: r.possible ? '시간 초과! 판에 정답 경로를 보여 드려요' : '시간 초과! 이 판은 이을 수 없는 판이었어요 (불가능 선언이 정답)', giveup: '포기' }[r.why] || '';
+  },
   resultHtml(d, v) {
+    if (v.solo) return `<p class="note" style="text-align:center">${DUEL_CL.soloWhy(v.result || {})}</p>`;
     const me = v.p.includes(d.me) ? d.me : v.p[0], opp = v.p[0] === me ? v.p[1] : v.p[0];
     const why = { proved: '증명 성공', missed: '증명 실패', impossible: '선언 성공', timeout: '시간 초과' };
     return `<div class="result-big">${v.score[me]} <small>:</small> ${v.score[opp]}</div>
@@ -5090,32 +5262,42 @@ const DUEL_CL = {
 function eqTiles(arr, res, cls = '') { return `<div class="eq-row ${cls}">${Array.from({ length: 9 }, (_, i) => `<span class="eq-t ${res ? res[i] : ''}">${arr && arr[i] != null ? arr[i] : ''}</span>`).join('')}</div>`; }
 const DUEL_EQ = {
   cpuTurn: () => false,
-  timerLabel: (d, v) => (v.step === 'setup' ? '정답 수식' : v.step === 'turn' ? `${v.turn}번째 답안` : '결과'),
+  timerLabel: (d, v) => (v.step === 'setup' ? '정답 수식 제출' : v.step === 'turn' ? '답안 제출' : '결과'),
   soloTitle: (v, w) => (w === 'me' ? `🎉 ${v.hist.me.length}번 만에 맞혔어요!` : '아쉬워요'),
-  init(d) { d.local = { input: [], secret: null }; },
+  init(d) { d.local = { input: Array(9).fill(null), cur: 0, secret: null }; },
+  reset(L) { L.input = Array(9).fill(null); L.cur = 0; },
+  put(L, k) {
+    if (k === 'del') { if (L.input[L.cur] != null) L.input[L.cur] = null; else if (L.cur > 0) { L.cur--; L.input[L.cur] = null; } return; }
+    L.input[L.cur] = k;
+    // 다음 빈 칸으로
+    for (let s = 1; s <= 9; s++) { const j = L.cur + s; if (j < 9 && L.input[j] == null) { L.cur = j; return; } }
+    if (L.cur < 8) L.cur++;
+  },
+  inputRow(L) { return `<div class="eq-row input">${L.input.map((x, i) => `<span class="eq-t${i === L.cur ? ' cur' : ''}" data-pos="${i}">${x == null ? '' : x}</span>`).join('')}</div>`; },
   tiles: (arr, res, cls) => eqTiles(arr, res, cls),
   draw(d, prev) {
     const v = d.view, me = d.me, opp = duelOpp(v), L = d.local, solo = !!v.cpu;
-    if (prev && prev.games !== v.games) { L.secret = null; L.input = []; }
-    if (prev && prev.turn !== v.turn) L.input = [];
+    if (prev && prev.games !== v.games) { L.secret = null; DUEL_EQ.reset(L); }
+    if (prev && prev.turn !== v.turn) DUEL_EQ.reset(L);
     const mySent = v.step === 'setup' ? v.ready.includes(me) : v.sent.includes(me);
-    let html = `<div class="du-top"><span class="du-rd">${v.step === 'setup' ? '정답 수식 만들기' : v.step === 'turn' ? `${v.turn}번째 답안` : v.step === 'tie' ? '동시 정답 · 재경기' : '결과'}${v.games > 1 ? ` · 재경기 ${v.games - 1}` : ''}</span></div>`;
+    let html = `<div class="du-top"><span class="du-rd">${v.step === 'setup' ? '정답 수식 만들기' : v.step === 'turn' ? `${v.turn}번째 답안` : v.step === 'tie' ? '동시 정답 · 재경기' : '결과'}${v.games > 1 ? ` · 재경기 ${v.games - 1}` : ''}</span></div>` + duelClock(d, v);
     if (!solo) {
       const sec = L.secret || (v.final && v.final[me]);
       html += `<div class="eq-sec"><span class="du-cap">내 정답 수식 (상대가 맞혀야 해요)</span>${DUEL_EQ.tiles(sec, null, 'mine')}</div>`;
     }
     const myH = v.hist[me] || [], hisH = solo ? [] : v.hist[opp] || [];
-    html += `<div class="eq-cols${solo ? ' one' : ''}"><div class="eq-col"><span class="du-cap">${solo ? '컴퓨터의 수식 맞히기' : `내 답안 → ${esc(duelName(opp))} 수식`}</span>${myH.map((h) => (h.s ? DUEL_EQ.tiles(h.s, h.r) : '<div class="eq-row miss">제출 안 함 · 힌트 없음</div>')).join('') || '<div class="eq-row miss">아직 없어요</div>'}</div>`;
+    html += `<div class="eq-cols${solo ? ' one' : ''}"><div class="eq-col"><span class="du-cap">${solo ? '컴퓨터의 수식 맞히기' : `내 답안 → ${esc(duelName(opp))} 수식`}</span>${myH.map((h) => (h.s ? DUEL_EQ.tiles(h.s, h.r, 'past" data-copy="' + h.s.join('')) : '<div class="eq-row miss">제출 안 함 · 힌트 없음</div>')).join('') || '<div class="eq-row miss">아직 없어요</div>'}</div>`;
     if (!solo) html += `<div class="eq-col"><span class="du-cap">${esc(duelName(opp))} 답안 → 내 수식</span>${hisH.map((h) => (h.s ? DUEL_EQ.tiles(h.s, h.r) : '<div class="eq-row miss">제출 안 함</div>')).join('') || '<div class="eq-row miss">아직 없어요</div>'}</div>`;
     html += '</div>';
     if (v.final && (v.step === 'end' || v.step === 'tie')) html += `<div class="eq-sec"><span class="du-cap">${solo ? '컴퓨터의 정답' : `${esc(duelName(opp))}의 정답`}</span>${DUEL_EQ.tiles(v.final[opp], null, 'mine')}</div>`;
     let hint = '', ctl = '';
     const canType = (v.step === 'setup' && !mySent) || (v.step === 'turn' && !mySent);
     if (canType) {
-      const err = v.step === 'setup' ? EQ.check(L.input) : L.input.length === 9 ? null : '9칸을 채워 주세요';
-      html += `<div class="eq-in">${DUEL_EQ.tiles(L.input, null, 'input')}</div>
+      const full = L.input.every((x) => x != null);
+      const err = !full ? '9칸을 채워 주세요' : v.step === 'setup' ? EQ.check(L.input) : null;
+      html += `<div class="eq-in">${DUEL_EQ.inputRow(L)}</div>
         <div class="eq-keys">${EQ.SYMS.map((k) => `<button type="button" class="eq-k${/\d/.test(k) ? '' : ' op'}" data-k="${k}">${k}</button>`).join('')}<button type="button" class="eq-k op" data-k="del">⌫</button></div>`;
-      hint = v.step === 'setup' ? (L.input.length === 9 && err ? `<span class="warn">${esc(err)}</span>` : '상대가 맞힐 9칸짜리 수식을 만드세요. 등호(=)가 꼭 있어야 하고 올바르게 성립해야 해요.') : '상대의 수식을 추리해 9칸을 채워 제출하세요. 이때는 아무 수식이나 낼 수 있어요.';
+      hint = (v.step === 'setup' ? (full && err ? `<span class="warn">${esc(err)}</span>` : '상대가 맞힐 9칸짜리 수식을 만드세요. 등호(=)가 꼭 있어야 하고 올바르게 성립해야 해요.') : '상대의 수식을 추리해 9칸을 채워 제출하세요. 이때는 아무 수식이나 낼 수 있어요.') + '<br><small>칸을 눌러 고를 수 있어요' + (myH.length ? ' · 지난 답안을 누르면 그대로 불러와요' : '') + '</small>';
       ctl = `${v.step === 'setup' ? '<button class="btn ghost" id="eqAuto" type="button">자동 만들기</button>' : ''}<button class="btn ghost" id="eqClear" type="button">지우기</button><button class="btn primary" id="eqSend" type="button" ${err ? 'disabled' : ''}>${v.step === 'setup' ? '정답 제출' : '답안 제출'}</button>`;
     } else if (v.step === 'setup' || v.step === 'turn') hint = `제출했어요. ${esc(duelName(opp))} 님을 기다리는 중…`;
     else if (v.step === 'tie') hint = '둘 다 같은 차례에 맞혔어요! 새 수식으로 재경기해요';
@@ -5125,16 +5307,23 @@ const DUEL_EQ = {
   },
   click(d, e) {
     const v = d.view; if (!v) return; const L = d.local;
+    const pos = e.target.closest('[data-pos]');
+    if (pos) { L.cur = +pos.dataset.pos; DUEL_EQ.draw(d); return; }
+    const cp = e.target.closest('[data-copy]');
+    if (cp && document.querySelector('#duelBoard .eq-row.input')) { L.input = [...cp.dataset.copy]; L.cur = 8; DUEL_EQ.draw(d); return; }
     const k = e.target.closest('[data-k]');
-    if (k) { if (k.dataset.k === 'del') L.input.pop(); else if (L.input.length < 9) L.input.push(k.dataset.k); DUEL_EQ.draw(d); return; }
+    if (k) { DUEL_EQ.put(L, k.dataset.k); DUEL_EQ.draw(d); return; }
     const b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'eqClear') { L.input = []; DUEL_EQ.draw(d); }
-    else if (b.id === 'eqAuto') { L.input = EQ.generate(2 + Math.floor(Math.random() * 2)); DUEL_EQ.draw(d); }
-    else if (b.id === 'eqSend') {
-      if (v.step === 'setup') { if (EQ.check(L.input)) return; L.secret = L.input.slice(); d.send({ t: 'secret', s: L.secret }); }
-      else { if (L.input.length !== 9) return; d.send({ t: 'guess', s: L.input.slice() }); }
-      L.input = [];
-    }
+    if (b.id === 'eqClear') { DUEL_EQ.reset(L); DUEL_EQ.draw(d); }
+    else if (b.id === 'eqAuto') { L.input = EQ.generate(2 + Math.floor(Math.random() * 2)); L.cur = 8; DUEL_EQ.draw(d); }
+    else if (b.id === 'eqSend') DUEL_EQ.send(d);
+  },
+  send(d) {
+    const v = d.view, L = d.local;
+    if (!L.input.every((x) => x != null)) return;
+    if (v.step === 'setup') { if (EQ.check(L.input)) return; L.secret = L.input.slice(); d.send({ t: 'secret', s: L.secret }); }
+    else d.send({ t: 'guess', s: L.input.slice() });
+    DUEL_EQ.reset(L);
   },
   resultHtml(d, v) {
     const me = v.p.includes(d.me) ? d.me : v.p[0], opp = v.p[0] === me ? v.p[1] : v.p[0];
@@ -5146,6 +5335,19 @@ const DUEL_EQ = {
 const DUELS = { cj: DUEL_CJ, cl: DUEL_CL, eq: DUEL_EQ };
 $('duelBoard').addEventListener('click', (e) => { if (du) DUELS[du.game].click(du, e); });
 $('duelCtl').addEventListener('click', (e) => { if (du) DUELS[du.game].click(du, e); });
+// PC 키보드로 수식 입력
+document.addEventListener('keydown', (e) => {
+  if (!du || du.game !== 'eq' || $('viewGame').hidden || /^(INPUT|TEXTAREA)$/.test((e.target.tagName || ''))) return;
+  if (!document.querySelector('#duelBoard .eq-row.input')) return;
+  const L = du.local, map = { '*': '×', x: '×', X: '×', '/': '÷', '+': '+', '-': '-', '=': '=', '^': '^' };
+  let k = /^\d$/.test(e.key) ? e.key : map[e.key];
+  if (e.key === 'Backspace') k = 'del';
+  if (e.key === 'ArrowLeft') { L.cur = Math.max(0, L.cur - 1); DUEL_EQ.draw(du); e.preventDefault(); return; }
+  if (e.key === 'ArrowRight') { L.cur = Math.min(8, L.cur + 1); DUEL_EQ.draw(du); e.preventDefault(); return; }
+  if (e.key === 'Enter') { DUEL_EQ.send(du); e.preventDefault(); return; }
+  if (!k) return;
+  DUEL_EQ.put(L, k); DUEL_EQ.draw(du); e.preventDefault();
+});
 ['down', 'move', 'up', 'cancel'].forEach((t) => $('duelBoard').addEventListener('pointer' + t, (e) => { if (du && DUELS[du.game].pointer) DUELS[du.game].pointer(du, e, t === 'cancel' ? 'up' : t); }));
 
 // ---------- 시작 ----------
