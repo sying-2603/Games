@@ -5003,7 +5003,28 @@ function duelStart(game, me, send, solo) {
   $('duelBoard').innerHTML = ''; $('duelCtl').innerHTML = '';
   DUELS[game].init && DUELS[game].init(du);
 }
-function duelSetView(v) { if (!du) return; const prev = du.view; du.view = v; DUELS[du.game].draw(du, prev); }
+// Firebase를 거치면 빈 배열·null은 사라지고, 숫자 키 객체는 배열로 바뀐다 → 원래 모양으로 되돌린다
+function duelNorm(game, v) {
+  if (!v) return v;
+  const arr = (x) => (Array.isArray(x) ? x : x && typeof x === 'object' ? Object.values(x) : []);
+  const map = (x) => { if (Array.isArray(x)) { const o = {}; x.forEach((val, i) => { if (val != null) o[i] = val; }); return o; } return x && typeof x === 'object' ? x : {}; };
+  v.p = arr(v.p); v.log = arr(v.log); v.score = v.score || {};
+  if (game === 'cj') {
+    v.pieces = arr(v.pieces).filter(Boolean);
+    const pub = v.pub || {}; v.pub = {};
+    v.p.forEach((c) => { const x = pub[c] || {}; v.pub[c] = { cur: x.cur || null, left: x.left || 0, used: arr(x.used), need: !!x.need, n: x.n || 5 }; });
+  } else if (game === 'cl') {
+    v.pieces = map(v.pieces); v.last = arr(v.last); v.preset = arr(v.preset);
+    if (v.result) { const ps = v.result.paths || {}; v.result.paths = {}; Object.entries(ps).forEach(([k, p]) => (v.result.paths[k] = arr(p))); }
+  } else if (game === 'eq') {
+    v.ready = arr(v.ready); v.sent = arr(v.sent);
+    const h = v.hist || {}; v.hist = {};
+    v.p.forEach((c) => { v.hist[c] = arr(h[c]).map((x) => ({ ...(x || {}), s: x && x.s ? arr(x.s) : null, r: x && x.r ? arr(x.r) : null })); });
+    if (v.final) v.p.forEach((c) => { if (v.final[c]) v.final[c] = arr(v.final[c]); });
+  }
+  return v;
+}
+function duelSetView(v) { if (!du) return; v = duelNorm(du.game, v); const prev = du.view; du.view = v; DUELS[du.game].draw(du, prev); }
 function duelTimer(left) {
   const v = du && du.view; if (!v) return;
   const nl = v.limit === false && (v.step === 'setup' || v.step === 'turn');
@@ -5074,7 +5095,7 @@ function duelSolo(game, p) {
 }
 function showCompareDuel(s) {
   if (!du || !s.reveal || !s.reveal.dv) return;
-  const v = s.reveal.dv, w = s.reveal.winner;
+  const v = duelNorm(s.game, s.reveal.dv), w = s.reveal.winner;
   if (!v.p.includes(myCid)) du.me = v.p[0];
   $('cmpTitle').textContent = `라운드 ${s.round} 결과 · ${w ? `${duelName(w)} 승리` : '무승부'}`;
   $('cmpGrid').innerHTML = `<div class="gd-cmp">${DUELS[s.game].resultHtml(du, v)}</div>`;
