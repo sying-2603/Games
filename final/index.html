@@ -2566,7 +2566,7 @@ window.CL = (() => {
     tier = [1, 2, 3].includes(tier) ? tier : 2;
     const imp = SOLO_IMP[tier] || [], set = new Set(imp.map((x) => x[0]));
     let n;
-    if (imp.length && Math.random() < 0.45) n = imp[Math.floor(Math.random() * imp.length)][0];
+    if (imp.length && Math.random() < 0.3) n = imp[Math.floor(Math.random() * imp.length)][0];
     else do { n = 1 + Math.floor(Math.random() * 999998); } while (set.has(n));
     return tier * 1e6 + n;
   };
