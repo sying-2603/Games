@@ -416,7 +416,7 @@ body.answering .board { box-shadow: inset 0 0 0 2px var(--copper), 0 12px 30px r
 .rf-cj { max-width: 220px; } .rf-cj .cj-pc { font-size: 12px; } .rf-cjc { max-width: 300px; } .rf-cjc .cj-mini i { font-size: 7px; } .rf-cjc .cj-card b { font-size: 10px; }
 /* 컬러 링크 */
 .cl-boardwrap { display: grid; place-items: center; }
-.cl-board { position: relative; display: grid; grid-template-columns: repeat(var(--C), minmax(0, 1fr)); gap: 0; width: min(100%, calc(var(--C) * 62px)); background: #c9c6be; border: 4px solid #2c2a6b; border-radius: 6px; touch-action: none; user-select: none; }
+.cl-board { position: relative; display: grid; grid-template-columns: repeat(var(--C), minmax(0, 1fr)); gap: 0; width: min(100%, calc(var(--C) * 62px), max(260px, calc((100dvh - 340px) * var(--C) / var(--R)))); background: #c9c6be; border: 4px solid #2c2a6b; border-radius: 6px; touch-action: none; user-select: none; }
 .cl-cell { min-width: 0; aspect-ratio: 1; background: #f2efe8; box-shadow: inset 0 0 0 .5px #8a8882; display: grid; place-items: center; position: relative; }
 .cl-cell.wall { background: #34373b; box-shadow: none; }
 .cl-cell.path { background: color-mix(in srgb, var(--pc) 22%, #f2efe8); }
@@ -2213,9 +2213,7 @@ window.CL = (() => {
   function makeBoard(tier, R0) {
     for (let t = 0; t < 60; t++) {
       let m, pre = [];
-      if (tier <= 1) { m = full(7, 7); pre = ['Y']; }
-      else if (tier === 2) { m = R0() < 0.5 ? randWalls(8, 8, 2 + Math.floor(R0() * 2), R0) : randWalls(9, 9, 3, R0); pre = [R0() < 0.5 ? 'X' : 'Y']; }
-      else { const k = Math.floor(R0() * 4); m = k === 0 ? maskFromArt(SPIRAL) : k === 1 ? stair(R0) : k === 2 ? bar() : randWalls(9, 9, 4, R0); pre = ['X', 'Y']; }
+      m = makeShape(tier, R0); pre = tier <= 1 ? ['Y'] : tier === 2 ? [R0() < 0.5 ? 'X' : 'Y'] : ['X', 'Y'];
       const pieces = {};
       const free = () => m.open.map((v, i) => (v && !pieces[i] ? i : -1)).filter((i) => i >= 0);
       let okp = true;
@@ -2234,13 +2232,74 @@ window.CL = (() => {
     return { ...full(7, 7), pre: {} };
   }
 
-  // ---- 혼자 하기: 컴퓨터가 말을 모두 놓은 판 (풀 수 있거나, 불가능하거나) ----
-  function makeShape(tier, R0) {
-    if (tier <= 1) return R0() < 0.5 ? full(7, 7) : randWalls(7, 7, 1, R0);
-    if (tier === 2) return R0() < 0.5 ? randWalls(8, 8, 2 + Math.floor(R0() * 2), R0) : randWalls(9, 9, 3, R0);
-    const k = Math.floor(R0() * 4);
-    return k === 0 ? maskFromArt(SPIRAL) : k === 1 ? stair(R0) : k === 2 ? bar() : randWalls(9, 9, 4, R0);
+  // ---- 판 모양 모음 ----
+  const ART = {
+    heart: ['..##...##..', '...........', '...........', '...........', '#.........#', '##.......##', '###.....###', '####...####', '#####.#####'].map((r) => r.replace(/^(.*)$/, '$1')),
+    arrow: ['####.######', '###...#####', '##.....####', '#.......###', '...........', '...........', '#.......###', '##.....####', '###...#####', '####.######'],
+    hourglass: ['..........', '#........#', '##......##', '###....###', '####..####', '####..####', '###....###', '##......##', '#........#', '..........'],
+    islands: ['.....#.....', '.....#.....', '...........', '.....#.....', '.....#.....', '##.####.###', '.....#.....', '.....#.....', '...........', '.....#.....', '.....#.....'],
+    rooms: ['....#....', '....#....', '.........', '....#....', '##.###.##', '....#....', '.........', '....#....', '....#....'],
+    comb: ['..........', '.#.#.#.#..', '.#.#.#.#..', '.#.#.#.#..', '.#.#.#.#..', '.#.#.#.#..', '..........', '..........'],
+    zigzag: ['..........', '#######...', '..........', '...#######', '..........', '#######...', '..........', '...#######', '..........'],
+    window: ['...........', '.##.....##.', '.##.....##.', '...........', '.....#.....', '....###....', '.....#.....', '...........', '.##.....##.', '.##.....##.', '...........'],
+  };
+  function shapeMap(R, C, f) { const open = []; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) open.push(f(r, c) ? 1 : 0); return { R, C, open }; }
+  const SHAPES = {
+    rect: (R0) => { const s = [[6, 8], [7, 7], [6, 9], [7, 8], [8, 6]][Math.floor(R0() * 5)]; return full(s[0], s[1]); },
+    octagon: () => shapeMap(8, 8, (r, c) => Math.min(r, 7 - r) + Math.min(c, 7 - c) >= 2),
+    plus: () => shapeMap(9, 9, (r, c) => (r >= 3 && r <= 5) || (c >= 3 && c <= 5) || (r >= 2 && r <= 6 && c >= 2 && c <= 6)),
+    donut: () => shapeMap(8, 8, (r, c) => !(r >= 3 && r <= 4 && c >= 3 && c <= 4)),
+    ell: () => shapeMap(8, 8, (r, c) => !(r < 4 && c >= 4)),
+    walls7: (R0) => randWalls(7, 7, 1, R0),
+    walls8: (R0) => randWalls(8, 8, 2 + Math.floor(R0() * 2), R0),
+    walls9: (R0) => randWalls(9, 9, 3, R0),
+    donut9: () => shapeMap(9, 9, (r, c) => !(r >= 3 && r <= 5 && c >= 3 && c <= 5)),
+    hshape: () => shapeMap(9, 9, (r, c) => c <= 2 || c >= 6 || (r >= 3 && r <= 5)),
+    tshape: () => shapeMap(9, 9, (r, c) => r <= 2 || (c >= 3 && c <= 5) || (r >= 6 && c >= 1 && c <= 7)),
+    ushape: () => shapeMap(9, 9, (r, c) => !(r <= 5 && c >= 3 && c <= 5)),
+    diamond: () => shapeMap(11, 11, (r, c) => Math.abs(r - 5) + Math.abs(c - 5) <= 5),
+    pillars: () => shapeMap(9, 9, (r, c) => !(r % 3 === 1 && c % 3 === 1)),
+    rooms: () => maskFromArt(ART.rooms),
+    comb: () => maskFromArt(ART.comb),
+    zigzag: () => maskFromArt(ART.zigzag),
+    spiral: () => maskFromArt(SPIRAL),
+    stair: (R0) => stair(R0),
+    bar: () => bar(),
+    heart: () => maskFromArt(ART.heart),
+    arrow: () => maskFromArt(ART.arrow),
+    hourglass: () => maskFromArt(ART.hourglass),
+    islands: () => maskFromArt(ART.islands),
+    window: () => maskFromArt(ART.window),
+    donut10: () => shapeMap(10, 10, (r, c) => !(r >= 3 && r <= 6 && c >= 3 && c <= 6)),
+    cross11: () => shapeMap(11, 11, (r, c) => (r >= 3 && r <= 7) || (c >= 3 && c <= 7)),
+    pillars11: () => shapeMap(10, 10, (r, c) => !(r % 2 === 1 && c % 2 === 1 && r < 9 && c < 9 && (r + c) % 4 === 2)),
+    walls10: (R0) => randWalls(10, 10, 6, R0),
+  };
+  const SHAPE_POOL = {
+    1: ['rect', 'rect', 'octagon', 'plus', 'donut', 'ell', 'walls7'],
+    2: ['walls8', 'walls9', 'donut9', 'hshape', 'tshape', 'ushape', 'diamond', 'pillars', 'rooms', 'comb', 'zigzag'],
+    3: ['spiral', 'stair', 'bar', 'heart', 'arrow', 'hourglass', 'islands', 'window', 'donut10', 'cross11', 'pillars11', 'walls10'],
+  };
+  // 돌리기 · 뒤집기
+  function transform(m, R0) {
+    let cur = m;
+    const rot = Math.floor(R0() * 4), flip = R0() < 0.5;
+    for (let k = 0; k < rot; k++) { const { R, C, open } = cur; const o = []; for (let r = 0; r < C; r++) for (let c = 0; c < R; c++) o.push(open[(R - 1 - c) * C + r]); cur = { R: C, C: R, open: o }; }
+    if (flip) { const { R, C, open } = cur; const o = []; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) o.push(open[r * C + (C - 1 - c)]); cur = { R, C, open: o }; }
+    return cur;
   }
+  function makeShape(tier, R0) {
+    const pool = SHAPE_POOL[tier <= 1 ? 1 : tier >= 3 ? 3 : 2];
+    for (let t = 0; t < 20; t++) {
+      const name = pool[Math.floor(R0() * pool.length)];
+      const m = transform(SHAPES[name](R0), R0);
+      m.name = name;
+      if (connectedOpen(m)) return m;
+    }
+    return full(7, 7);
+  }
+
+  // ---- 혼자 하기: 컴퓨터가 말을 모두 놓은 판 (풀 수 있거나, 불가능하거나) ----
   // 겹치지 않는 무작위 경로를 깔아 두고 양 끝에 말을 놓으면 반드시 풀 수 있는 판이 된다
   function layPaths(m, letters, R0) {
     const used = new Uint8Array(m.R * m.C); for (let i = 0; i < used.length; i++) if (!m.open[i]) used[i] = 1;
@@ -2280,7 +2339,7 @@ window.CL = (() => {
       const paths = layPaths(m, pre.concat(cols.slice(0, Math.max(2, n))), R0); if (!paths) continue;
       const pieces = {};
       Object.entries(paths).forEach(([L, p]) => { pieces[p[0]] = L; pieces[p[p.length - 1]] = L; });
-      return { m: { R: m.R, C: m.C, open: m.open }, pieces, paths, R0 };
+      return { m: { R: m.R, C: m.C, open: m.open, name: m.name }, pieces, paths, R0 };
     }
     return null;
   }
@@ -2298,7 +2357,7 @@ window.CL = (() => {
     return out;
   }
   // 미리 계산해 둔 "불가능한 판" 번호 (번호: [판 번호, 옮기기 후보 번호])
-  const SOLO_IMP = {"1":[[1,1],[2,4],[3,6],[4,2],[5,2],[6,0],[7,0],[8,1],[9,1],[10,1],[11,1],[12,5],[13,0],[14,2],[15,0],[16,1],[17,6],[18,0],[19,0],[20,0],[21,0],[22,0],[23,3],[24,3],[25,1],[26,0],[27,5],[28,3],[29,9],[30,0],[31,1],[32,0],[33,2],[34,0],[35,1],[36,2],[37,2],[38,1],[39,0],[40,2],[41,0],[42,5],[43,1],[44,0],[45,1],[46,0],[47,0],[48,0],[49,0],[50,0],[51,1],[52,0],[53,0],[54,0],[55,15],[56,0],[57,2],[58,0],[59,1],[60,1],[61,0],[62,1],[63,2],[64,0],[65,0],[66,0],[67,4],[68,0],[69,0],[70,6],[71,0],[72,0],[73,1],[74,4],[75,0],[76,0],[77,1],[78,0],[79,1],[80,0],[81,0],[82,0],[83,3],[84,1],[85,0],[86,0],[87,2],[88,5],[89,0],[90,1],[91,0],[92,1],[93,0],[94,3],[95,1],[96,0],[97,3],[98,1],[99,0],[100,12],[101,1],[102,0],[103,1],[104,0],[105,7],[106,13],[107,1],[108,0],[109,1],[110,0],[111,0],[112,3],[113,0],[114,0],[115,0],[116,1],[117,0],[118,1],[119,0],[120,0],[121,1],[122,0],[123,0],[124,0],[125,1],[126,0],[127,0],[128,1],[129,0],[130,1],[131,1],[132,1],[133,1],[134,1],[135,1],[136,4],[137,0],[138,2],[139,19],[140,1],[141,2],[142,0],[143,0],[144,5],[145,1],[146,5],[147,0],[148,1],[149,1],[150,1]],"2":[[1,1],[2,0],[3,0],[4,0],[5,0],[6,3],[7,0],[8,0],[9,1],[10,0],[12,1],[13,0],[14,12],[15,17],[16,39],[17,1],[18,0],[19,3],[20,1],[21,2],[22,0],[23,0],[24,2],[25,1],[26,9],[27,1],[28,5],[29,0],[31,1],[32,3],[33,2],[34,0],[35,0],[36,0],[37,0],[38,3],[39,8],[40,0],[41,2],[43,7],[44,3],[45,0],[46,0],[47,0],[49,0],[50,4],[51,8],[52,1],[53,2],[54,3],[55,2],[56,0],[57,9],[58,1],[59,0],[60,2],[61,2],[62,0],[63,0],[64,10],[65,2],[66,3],[67,19],[68,5],[69,0],[70,5],[71,2],[72,0],[73,2],[74,5],[75,1],[76,1],[77,0],[78,2],[79,1],[80,0],[81,0],[82,1],[83,0],[84,0],[85,1],[86,9],[88,9],[89,1],[90,0],[91,9],[92,1],[93,5],[94,7],[95,0],[96,18],[97,0],[98,7],[99,0],[100,0],[101,1],[102,0],[103,1],[104,0],[105,0],[107,1],[108,12],[109,4],[110,5],[112,1],[113,1],[114,0],[115,2],[117,0],[118,0],[119,0],[120,18],[121,16],[122,2],[123,1],[124,2],[125,1],[126,12],[127,0],[128,0],[129,0],[130,11],[131,21],[132,1],[133,0],[134,0],[135,0],[137,5],[138,11],[139,2],[140,2],[141,1],[142,1],[143,2],[144,4],[145,0],[146,12],[147,0],[148,1],[150,0],[151,3],[152,0],[153,1],[154,3],[155,3],[156,0],[157,1],[158,0],[159,38],[161,11]],"3":[[1,1],[2,21],[5,20],[6,7],[7,5],[8,10],[19,1],[21,8],[22,0],[25,1],[28,0],[33,2],[37,5],[38,1],[40,1],[41,10],[42,7],[43,1],[46,0],[53,1],[54,17],[56,27],[58,1],[59,12],[60,1],[64,5],[72,29],[81,2],[84,3],[85,13],[89,1],[92,10],[96,0],[98,3],[105,2],[108,36],[110,30],[112,0],[118,9],[122,3],[123,0],[124,1],[127,2],[129,1],[130,0],[134,1],[140,2],[144,9],[152,2],[153,1],[154,0],[155,0],[156,24],[158,0]]};
+  const SOLO_IMP = {"1":[[1,2],[2,1],[3,2],[4,0],[5,0],[6,2],[9,0],[10,0],[11,0],[12,10],[13,3],[14,0],[15,0],[16,1],[17,8],[18,1],[19,1],[20,12],[21,3],[22,1],[23,0],[25,2],[26,1],[27,1],[28,8],[29,0],[30,1],[32,0],[33,2],[34,5],[35,1],[36,0],[37,1],[39,0],[40,0],[41,0],[42,15],[43,5],[44,0],[45,3],[46,2],[47,4],[48,0],[49,0],[50,0],[51,0],[52,6],[53,1],[54,7],[56,0],[57,2],[58,0],[59,0],[61,0],[62,4],[63,34],[64,3],[65,3],[66,1],[67,1],[68,3],[69,5],[70,4],[72,0],[73,1],[74,1],[75,12],[77,0],[78,1],[79,4],[80,8],[81,5],[82,3],[83,0],[84,0],[85,0],[86,2],[87,1],[88,1],[89,0],[90,0],[91,6],[93,4],[94,0],[95,8],[96,0],[97,2],[98,0],[99,36],[100,1],[101,0],[102,0],[103,2],[104,17],[105,0],[106,0],[107,2],[108,18],[109,1],[111,0],[113,0],[114,6],[115,1],[116,10],[117,1],[118,0],[119,2],[120,10],[121,3],[122,0],[123,2],[124,0],[125,0],[126,0],[127,0],[128,0],[129,0],[132,0],[133,12],[134,1],[135,4],[136,0],[137,3],[138,0],[139,0],[140,1]],"2":[[1,0],[2,3],[3,8],[4,0],[5,0],[6,10],[7,0],[8,1],[9,14],[10,1],[12,2],[13,0],[14,4],[15,1],[16,2],[17,0],[18,0],[19,4],[20,8],[21,1],[22,0],[23,0],[24,0],[25,1],[26,1],[27,0],[28,3],[29,0],[30,0],[31,0],[32,2],[33,0],[34,0],[35,1],[36,6],[37,1],[38,0],[39,0],[40,1],[42,0],[43,4],[44,5],[45,0],[46,1],[47,2],[48,0],[49,12],[50,2],[51,10],[52,0],[53,0],[54,0],[55,1],[56,4],[57,0],[58,0],[59,0],[60,39],[61,1],[62,0],[63,0],[64,0],[65,1],[66,0],[67,4],[68,8],[69,1],[70,3],[71,1],[72,0],[73,2],[74,0],[75,1],[76,4],[77,0],[78,0],[79,0],[80,4],[81,1],[82,1],[83,17],[84,2],[85,0],[86,18],[87,25],[88,0],[89,1],[90,2],[91,13],[92,6],[93,3],[94,0],[95,0],[96,2],[97,0],[98,0],[99,0],[100,13],[101,1],[102,0],[103,3],[104,1],[105,0],[106,0],[107,0],[108,0],[109,0],[110,7],[111,2],[112,0],[113,1],[114,5],[115,2],[116,8],[117,1],[118,0],[119,10],[120,0],[121,1],[122,0],[123,1],[124,1],[125,18],[126,0],[127,2],[128,0],[129,0],[130,0],[131,2],[132,3],[133,0],[134,2],[135,1],[136,2],[137,1],[138,0],[139,1],[140,11],[141,2],[142,0],[143,0],[144,28],[145,0],[146,3],[147,0],[148,0],[149,0],[150,1],[151,12],[152,0],[153,7],[154,0],[155,3],[156,0],[157,0],[158,0],[159,6],[160,0]],"3":[[1,7],[2,2],[4,23],[6,10],[8,2],[10,0],[11,10],[13,12],[16,23],[23,39],[24,11],[25,1],[30,0],[31,0],[32,2],[33,2],[34,2],[35,0],[36,14],[37,9],[39,10],[40,1],[42,1],[43,1],[46,17],[47,4],[49,16],[51,0],[54,2],[57,5],[59,2],[60,9],[62,33],[63,0],[66,9],[67,3],[68,1],[69,3],[70,8],[73,7],[75,1],[76,6],[77,33],[78,4],[79,21],[81,0],[82,3],[83,6],[84,9],[85,25],[86,1],[87,0],[89,1],[91,16],[92,13],[94,7],[96,7],[102,5],[103,17],[104,5],[106,27],[107,11],[109,2],[110,26],[111,4],[112,6],[113,2],[114,6],[115,4],[116,3],[117,37],[119,0],[120,1],[123,3],[124,0],[126,0],[127,4],[129,28],[130,6],[131,1],[135,1],[136,0],[141,39],[145,5],[148,26],[151,6],[153,28],[154,0],[155,11],[156,0],[158,7],[159,0],[161,0],[164,2],[167,11],[171,24],[172,0],[173,35],[177,0],[179,2],[180,1],[182,0],[184,1],[186,6],[190,3],[191,2],[192,33],[193,0],[197,1],[199,17]]};
   function makeSoloBoard(tier, n) {
     const hit = (SOLO_IMP[tier] || []).find((x) => x[0] === n);
     const lay = soloLayout(tier, n * 2654435761 + tier);
@@ -2328,7 +2387,7 @@ window.CL = (() => {
   function Solo(now, opt = {}) {
     this.p = ['me', 'cpu']; this.cpu = 'cpu'; this.tier = opt.tier || 2; this.solo = true;
     const b = makeSoloBoard(this.tier, opt.n || 1);
-    this.board = { R: b.R, C: b.C, open: b.open }; this.pieces = b.pieces; this.possible = b.possible; this.answer = b.paths;
+    this.board = { R: b.R, C: b.C, open: b.open }; this.shape = b.name || ''; this.pieces = b.pieces; this.possible = b.possible; this.answer = b.paths;
     this.step = 'prove'; this.start = now; this.deadline = now + PROVE_MS; this.result = null; this.score = { me: 0, cpu: 0 }; this.log = [];
   }
   Solo.prototype.finish = function (w, why, paths, now) {
@@ -2351,7 +2410,7 @@ window.CL = (() => {
   Solo.prototype.winner = function () { return this.result ? this.result.w : null; };
   Solo.prototype.view = function (now) {
     return {
-      solo: true, p: this.p, step: this.step, round: 1, prover: this.step === 'prove' ? 'me' : null, decl: null,
+      solo: true, shape: this.shape, p: this.p, step: this.step, round: 1, prover: this.step === 'prove' ? 'me' : null, decl: null,
       left: this.deadline ? Math.max(0, this.deadline - now) : 0, total: PROVE_MS,
       R: this.board.R, C: this.board.C, open: this.board.open.join(''), pieces: this.pieces, preset: [], last: [],
       score: this.score, log: this.log, result: this.result,
@@ -2512,7 +2571,7 @@ window.CL = (() => {
     return tier * 1e6 + n;
   };
   function puzzle(seed) { if (!validSeed(seed)) seed = 2e6 + 1; const tier = Math.floor(seed / 1e6); return { seed, tier, level: tier, levelName: TIERS[tier].name }; }
-  return { Solo, makeSoloBoard, findImpossible, SOLO_IMP, COLORS, POOL, MIN_LEN, PLACE_MS, PROVE_MS, TIERS, nb, dist, solve, checkProof, makeBoard, poolLeft, aiDecide, Match, validSeed, makeSeed, puzzle, rng };
+  return { SHAPES, SHAPE_POOL, makeShape, Solo, makeSoloBoard, findImpossible, SOLO_IMP, COLORS, POOL, MIN_LEN, PLACE_MS, PROVE_MS, TIERS, nb, dist, solve, checkProof, makeBoard, poolLeft, aiDecide, Match, validSeed, makeSeed, puzzle, rng };
 })();
 
 // ---------- 수식 신호등 엔진 ----------
@@ -2850,9 +2909,9 @@ const GAMES = {
     id: 'cl', name: '컬러 링크', hash: 'l', duel: true, noRecord: true, noOriginal: true, final: true, soloName: '컴퓨터가 놓은 판 풀기',
     puzzle: (s) => CL.puzzle(s), makeSeed: (lv) => CL.makeSeed(lv),
     levels: [
-      { v: 1, name: '쉬움', sub: '7×7 네모 판', stars: '★' },
-      { v: 2, name: '보통', sub: '벽이 있는 판', stars: '★★' },
-      { v: 3, name: '어려움', sub: '나선 · 계단 · 막대 판', stars: '★★★' },
+      { v: 1, name: '쉬움', sub: '네모·도넛·십자 등 작은 판', stars: '★' },
+      { v: 2, name: '보통', sub: 'H·U·마름모·지그재그 등', stars: '★★' },
+      { v: 3, name: '어려움', sub: '나선·하트·섬·모래시계 등 큰 판', stars: '★★★' },
     ],
     levelLabel: '판', defaultLevel: 2, tierOf: (p) => p.tier, validSeed: (v) => CL.validSeed(v), roundMs: () => 3600000,
     blurb: '결승 2회전. 혼자 할 때는 컴퓨터가 말을 모두 놓은 판을 5분 안에 이어서 증명하거나, 이을 수 없으면 불가능을 선언해요. 친구와는 번갈아 말을 놓아요.',
@@ -5122,6 +5181,7 @@ const DUEL_CJ = {
 };
 
 // ---------------------------------------------------------------- 컬러 링크
+const CL_SHAPE_KO = { rect: '네모', octagon: '팔각', plus: '십자', donut: '도넛', ell: 'ㄱ자', walls7: '벽', walls8: '벽', walls9: '벽', donut9: '도넛', hshape: 'H자', tshape: 'T자', ushape: 'U자', diamond: '마름모', pillars: '기둥', rooms: '방 네 개', comb: '빗', zigzag: '지그재그', spiral: '나선', stair: '계단', bar: '막대', heart: '하트', arrow: '화살표', hourglass: '모래시계', islands: '섬', window: '창문', donut10: '큰 도넛', cross11: '큰 십자', pillars11: '기둥 숲', walls10: '미로 벽' };
 function clPiece(L, extra = '') { return `<span class="cl-pc${L === 'Y' ? ' y' : L === 'X' ? ' x' : ''}" style="--pc:${CL.COLORS[L]}" ${extra}>${L}</span>`; }
 const DUEL_CL = {
   cpuTurn: (m) => !m.solo && ((m.step === 'place' && m.turn === 'cpu') || (m.step === 'prove' && m.prover === 'cpu')),
@@ -5154,7 +5214,7 @@ const DUEL_CL = {
       if (k === 'Y') svg += `<polyline points="${pts}" stroke="#222" class="yb"/>`;
       svg += `<polyline points="${pts}" stroke="${CL.COLORS[k]}" ${k === 'Y' ? 'class="yl"' : ''}/>`;
     });
-    let html = (v.solo ? `<div class="du-top"><span class="du-rd">컴퓨터가 놓은 판 · ${v.pieces ? new Set(Object.values(v.pieces)).size : 0}색</span></div>` : dTop(v, me, opp, `R${v.round} · 3점 먼저`)) + duelClock(d, v);
+    let html = (v.solo ? `<div class="du-top"><span class="du-rd">컴퓨터가 놓은 판${CL_SHAPE_KO[v.shape] ? ` · ${CL_SHAPE_KO[v.shape]}` : ''} · ${v.pieces ? new Set(Object.values(v.pieces)).size : 0}색</span></div>` : dTop(v, me, opp, `R${v.round} · 3점 먼저`)) + duelClock(d, v);
     html += `<div class="cl-boardwrap"><div class="cl-board" style="--R:${v.R};--C:${v.C}">${cells}<svg class="cl-svg" viewBox="0 0 ${v.C} ${v.R}" preserveAspectRatio="none">${svg}</svg></div></div>`;
     let hint = '', ctl = '';
     if (v.solo) {
