@@ -430,6 +430,9 @@ body.answering .board { box-shadow: inset 0 0 0 2px var(--copper), 0 12px 30px r
 .cl-pb .cl-pc { width: min(34px, 80%); font-size: 14px; } .cl-pb small { font-size: 10px; color: var(--muted); }
 .cl-pb.sel { box-shadow: 0 0 0 3px var(--copper); } .cl-pb:disabled { opacity: .3; }
 .rf-cl { grid-template-columns: repeat(7, 26px); gap: 3px; } .rf-cl .cl-pc { width: 26px; font-size: 12px; }
+.cl-mates { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; } .cl-mates > span { font-size: 13px; color: var(--copper); font-weight: 700; }
+.cl-mates .cl-pb { width: 56px; } .cl-mates .cl-pb.done small { color: #8ef07a; }
+.cl-pc.mate { opacity: .85; outline: 2px dashed #fff; outline-offset: 1px; }
 .btn.danger { background: #c4302b; color: #fff; }
 /* 수식 신호등 */
 .eq-sec { display: grid; gap: 4px; justify-items: center; }
@@ -456,6 +459,21 @@ body.answering .board { box-shadow: inset 0 0 0 2px var(--copper), 0 12px 30px r
 .eq-row.input .eq-t { cursor: pointer; } .eq-row.input .eq-t.cur { box-shadow: inset 0 0 0 3px var(--copper), 0 0 0 2px var(--copper); transform: translateY(-2px); }
 .eq-row.past { cursor: pointer; }
 .du-hint small { color: var(--muted); font-size: .85em; }
+.dm { background: #141a19; border-radius: 14px; overflow: hidden; margin: 4px 0 14px; box-shadow: 0 0 0 1.5px #34403e; container-type: inline-size; }
+.dm-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; font-size: 13px; color: var(--copper); } .dm-head .dm-n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dm-stage { min-height: 260px; display: grid; place-items: center; padding: 6px 10px; cursor: pointer; position: relative; }
+.dm-stage > * { animation: dmIn .35s ease; } @keyframes dmIn { from { opacity: .35; transform: translateY(4px); } }
+.dm-cap { min-height: 3.2em; padding: 8px 14px; font-size: 14px; line-height: 1.5; text-align: center; word-break: keep-all; background: rgba(0,0,0,.35); }
+.dm-bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px 10px; } .dm-bar button { border: 0; background: var(--slab-2); color: inherit; border-radius: 8px; width: 34px; height: 30px; cursor: pointer; font-size: 13px; }
+.dm-prog { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; display: block; } .dm-prog em { display: block; height: 100%; width: 0; background: var(--copper); }
+.dm-banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(20,26,25,.92); padding: 10px 18px; border-radius: 12px; font-size: 18px; font-weight: 800; box-shadow: 0 0 0 2px var(--copper); white-space: nowrap; }
+.dm-cj { display: grid; gap: 6px; justify-items: center; width: 100%; max-width: 330px; position: relative; } .dm-cj .cj-row { max-width: 300px; } .dm-cjb { max-width: 300px; } .dm-cjb .cj-pc { font-size: 16px; }
+.dm-cj .cj-mini i { font-size: 7px; } .dm-cj .cj-card b, .dm-cards .cj-card b { font-size: 10px; }
+.dm-lbl { font-size: 11px; color: var(--muted); } .dm-lbl.r { color: #ff8a84; } .dm-lbl.b { color: #7fb8f0; }
+.dm-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; max-width: 360px; } .dm-cards .cj-mini i { font-size: 8px; }
+.dm-cl { display: grid; gap: 6px; justify-items: center; width: 100%; position: relative; } .dm-cl .cl-board { width: min(100%, 250px); } .dm-cl .cl-pc { font-size: 13px; }
+.dm-who { font-size: 13px; font-weight: 700; }
+.dm-eq { display: grid; gap: 5px; justify-items: center; width: 100%; max-width: 340px; position: relative; } .dm-eq .eq-t { font-size: 15px; }
 .next-box { background: var(--stone); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
 .next-cap { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
 .next-lv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -4951,7 +4969,7 @@ const RF = (() => {
 })();
 function rulesHtml(g) {
   const G = GAMES[g], steps = RF[g] || G.rules.map((t) => ({ t }));
-  return `<ol class="rf-steps">${steps.map((st, i) => `<li><span class="rf-n">${i + 1}</span><div class="rf-body"><p>${st.t}</p>${st.f ? `<div class="rf-fig">${st.f}</div>` : ''}</div></li>`).join('')}</ol>`
+  return (typeof demoHtml === 'function' ? demoHtml(g) : '') + `<ol class="rf-steps">${steps.map((st, i) => `<li><span class="rf-n">${i + 1}</span><div class="rf-body"><p>${st.t}</p>${st.f ? `<div class="rf-fig">${st.f}</div>` : ''}</div></li>`).join('')}</ol>`
     + (G.tips ? `<div class="rf-tips"><b>조작 방법</b><ul>${G.tips.map((t) => `<li>${t}</li>`).join('')}</ul></div>` : '')
     + blogLink(g, 'rf-blog');
 }
@@ -4962,6 +4980,7 @@ $('btnRules').addEventListener('click', () => {
   modal(`<h2>규칙</h2>${tabs}<div id="rfBody"></div><button class="btn" data-close type="button">닫기</button>`);
   const draw = () => {
     $('rfBody').innerHTML = (PICKABLE.length > 1 ? '' : `<h3 class="rf-title">${GAMES[cur].name}</h3>`) + rulesHtml(cur);
+    if (typeof demoMount === 'function') demoMount($('rfBody'));
     document.querySelectorAll('[data-rg]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rg === cur)));
   };
   document.querySelectorAll('[data-rg]').forEach((b) => b.addEventListener('click', () => { cur = b.dataset.rg; draw(); $('modalBody').scrollTop = 0; }));
@@ -5187,14 +5206,27 @@ const DUEL_CL = {
   cpuTurn: (m) => !m.solo && ((m.step === 'place' && m.turn === 'cpu') || (m.step === 'prove' && m.prover === 'cpu')),
   timerLabel: (d, v) => (v.solo ? (v.step === 'prove' ? '증명 · 선언' : '결과') : v.step === 'place' ? (v.turn === d.me ? '내 차례' : '상대 차례') : v.step === 'prove' ? (v.prover === d.me ? '증명' : '상대 증명 중') : v.step === 'choose' ? '선후공 선택' : '결과'),
   soloTitle: (v, w) => (w === 'me' ? '🎉 성공!' : '아쉬워요'),
-  init(d) { d.local = { tent: [], color: null, paths: {}, draw: null }; },
+  init(d) { d.local = { tent: [], color: null, paths: {}, draw: null, mates: {}, mateColor: null }; },
+  // 짝이 하나뿐인 색
+  singles(v) { const n = {}; Object.values(v.pieces).forEach((k) => (n[k] = (n[k] || 0) + 1)); return Object.keys(n).filter((k) => n[k] === 1).sort(); },
+  // 증명할 때 쓰는 말: 판의 말 + 내가 놓은 짝
+  merged(v, L) { const m = { ...v.pieces }; Object.entries(L.mates || {}).forEach(([k, i]) => (m[i] = k)); return m; },
+  proofErr(v, L) {
+    const miss = DUEL_CL.singles(v).filter((k) => L.mates[k] == null);
+    if (miss.length) return `${miss.join(', ')} 색은 짝이 하나뿐이에요. 먼저 짝 말을 놓아 주세요`;
+    return CL.checkProof({ R: v.R, C: v.C, open: [...v.open].map(Number) }, DUEL_CL.merged(v, L), L.paths);
+  },
   draw(d, prev) {
     const v = d.view, me = d.me, opp = duelOpp(v), L = d.local;
-    if (prev && (prev.round !== v.round || prev.step !== v.step || prev.turn !== v.turn)) { L.tent = []; if (v.step !== 'prove') { L.paths = {}; L.draw = null; } }
+    if (prev && (prev.round !== v.round || prev.step !== v.step || prev.turn !== v.turn)) { L.tent = []; if (v.step !== 'prove') { L.paths = {}; L.draw = null; L.mates = {}; L.mateColor = null; } }
     const open = v.open, pieces = { ...v.pieces };
     L.tent.forEach((x) => (pieces[x.i] = x.k));
     const myPlace = v.step === 'place' && v.turn === me, myProve = v.step === 'prove' && v.prover === me;
     const shownPaths = myProve ? L.paths : (v.result && v.result.paths) || {};
+    // 짝 말 (증명 중엔 내가 놓은 짝, 결과에선 경로 끝)
+    const mateAt = {};
+    if (myProve) Object.entries(L.mates).forEach(([k, i]) => (mateAt[i] = k));
+    else if (v.step !== 'place') DUEL_CL.singles(v).forEach((k) => { const p = shownPaths[k]; if (p && p.length) { const e = v.pieces[p[0]] === k ? p[p.length - 1] : p[0]; if (!v.pieces[e]) mateAt[e] = k; } });
     // 경로 칸 색칠
     const tint = {};
     Object.entries(shownPaths).forEach(([k, p]) => p.forEach((i) => (tint[i] = k)));
@@ -5204,7 +5236,7 @@ const DUEL_CL = {
       if (open[i] !== '1') { cells += '<div class="cl-cell wall"></div>'; continue; }
       const k = pieces[i];
       const tentIdx = L.tent.findIndex((x) => x.i === i);
-      cells += `<div class="cl-cell${tint[i] ? ' path' : ''}${lastSet.has(i) ? ' last' : ''}${tentIdx >= 0 ? ' tent' : ''}" data-i="${i}" ${tint[i] ? `style="--pc:${CL.COLORS[tint[i]]}"` : ''}>${k ? clPiece(k) : ''}</div>`;
+      cells += `<div class="cl-cell${tint[i] ? ' path' : ''}${lastSet.has(i) ? ' last' : ''}${tentIdx >= 0 ? ' tent' : ''}" data-i="${i}" ${tint[i] ? `style="--pc:${CL.COLORS[tint[i]]}"` : ''}>${k ? clPiece(k) : mateAt[i] ? clPiece(mateAt[i], 'data-mate-pc="1"').replace('class="cl-pc', 'class="cl-pc mate') : ''}</div>`;
     }
     // 경로 선 (SVG)
     let svg = '';
@@ -5219,7 +5251,8 @@ const DUEL_CL = {
     let hint = '', ctl = '';
     if (v.solo) {
       if (v.step === 'prove') {
-        const err = CL.checkProof({ R: v.R, C: v.C, open: [...open].map(Number) }, v.pieces, L.paths);
+        const err = DUEL_CL.proofErr(v, L);
+        html += DUEL_CL.mateBar(v, L);
         hint = `컴퓨터가 말을 모두 놓았어요. 5분 안에 <b>모든 색을 이어 증명</b>하거나, 이을 수 없는 판이면 <b>불가능 선언</b>을 하세요. 말에서 시작해 칸을 따라 끌면 선이 그려져요.<br><span class="${err ? 'warn' : 'okc'}">${err ? esc(err) : '모든 경로가 맞아요! 증명 제출을 누르세요'}</span>`;
         ctl = `<button class="btn danger" id="clDeclare" type="button">불가능 선언</button><button class="btn ghost" id="clReset" type="button">지우기</button><button class="btn primary" id="clProve" type="button" ${err ? 'disabled' : ''}>증명 제출</button>`;
       } else if (v.result) hint = DUEL_CL.soloWhy(v.result);
@@ -5232,8 +5265,9 @@ const DUEL_CL = {
       } else hint = `${esc(duelName(opp))} 님이 말을 놓는 중…`;
     } else if (v.step === 'prove') {
       if (myProve) {
-        const err = CL.checkProof({ R: v.R, C: v.C, open: [...open].map(Number) }, v.pieces, L.paths);
-        hint = `<b>${esc(duelName(v.decl))}</b> 님이 불가능을 선언했어요! 말에서 시작해 칸을 따라 끌어서 모든 경로를 그리세요. 짝이 없는 색은 6칸 이상 그린 끝에 짝이 놓여요.<br><span class="${err ? 'warn' : 'okc'}">${err ? esc(err) : '모든 경로가 맞아요! 증명 제출을 누르세요'}</span>`;
+        const err = DUEL_CL.proofErr(v, L);
+        html += DUEL_CL.mateBar(v, L);
+        hint = `<b>${esc(duelName(v.decl))}</b> 님이 불가능을 선언했어요! 5분 안에 모든 색을 이어 증명하세요. 말에서 시작해 칸을 따라 끌면 선이 그려져요.${DUEL_CL.singles(v).length ? ' <b>짝이 하나뿐인 색</b>은 위에서 색을 고르고 빈 칸을 눌러 짝 말을 먼저 놓은 뒤 이어요.' : ''}<br><span class="${err ? 'warn' : 'okc'}">${err ? esc(err) : '모든 경로가 맞아요! 증명 제출을 누르세요'}</span>`;
         ctl = `<button class="btn ghost" id="clGiveup" type="button">포기</button><button class="btn ghost" id="clReset" type="button">지우기</button><button class="btn primary" id="clProve" type="button" ${err ? 'disabled' : ''}>증명 제출</button>`;
       } else hint = `불가능 선언! ${esc(duelName(v.prover))} 님이 5분 안에 증명하는 중…`;
     } else if (v.step === 'show' && v.result) {
@@ -5246,14 +5280,18 @@ const DUEL_CL = {
     html += `<p class="du-hint">${hint}</p>`;
     $('duelBoard').innerHTML = html; $('duelCtl').innerHTML = ctl;
   },
+  mateBar(v, L) {
+    const sg = DUEL_CL.singles(v); if (!sg.length) return '';
+    return `<div class="cl-mates"><span>짝 놓기</span>${sg.map((k) => `<button type="button" class="cl-pb${L.mateColor === k ? ' sel' : ''}${L.mates[k] != null ? ' done' : ''}" data-mate="${k}">${clPiece(k)}<small>${L.mates[k] != null ? '놓음 ✓' : '놓기'}</small></button>`).join('')}</div>`;
+  },
   pointer(d, e, type) {
     const v = d.view, L = d.local;
     if (!v || !(v.step === 'prove' && v.prover === d.me)) return;
-    const C = v.C;
+    const C = v.C, M = DUEL_CL.merged(v, L);
     const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); const c = el && el.closest('.cl-cell[data-i]'); return c ? +c.dataset.i : -1; };
     const owner = (i) => { for (const [k, p] of Object.entries(L.paths)) if (p.includes(i) && k !== (L.draw && L.draw.k)) return k; return null; };
     const adj = (a, b) => Math.abs(Math.floor(a / C) - Math.floor(b / C)) + Math.abs((a % C) - (b % C)) === 1;
-    const partner = (k, i) => Object.keys(v.pieces).map(Number).find((j) => v.pieces[j] === k && j !== i);
+    const partner = (k, i) => Object.keys(M).map(Number).find((j) => M[j] === k && j !== i);
     const extend = (i) => {
       const dr = L.draw; if (!dr || i < 0) return false;
       const p = L.paths[dr.k], head = p[p.length - 1];
@@ -5261,7 +5299,7 @@ const DUEL_CL = {
       if (p.length > 1 && i === p[p.length - 2]) { p.pop(); return true; }
       if (!adj(head, i) || p.includes(i)) return false;
       if (v.open[i] !== '1' || owner(i)) return false;
-      const pk = v.pieces[i];
+      const pk = M[i];
       if (pk && !(pk === dr.k && i === dr.end)) return false;
       p.push(i);
       if (pk) L.draw = null; // 짝 말에 닿으면 끝
@@ -5270,11 +5308,17 @@ const DUEL_CL = {
     const i = cellAt(e.clientX, e.clientY);
     if (type === 'down') {
       if (i < 0) return;
-      const pk = v.pieces[i];
+      // 짝 말 놓기
+      if (L.mateColor && !L.draw) {
+        if (v.open[i] !== '1' || v.pieces[i] || (M[i] && M[i] !== L.mateColor) || owner(i)) { toast('빈 칸을 눌러 짝 말을 놓아요'); return; }
+        L.mates[L.mateColor] = i; delete L.paths[L.mateColor]; L.mateColor = null; e.preventDefault(); DUEL_CL.draw(d); return;
+      }
+      const pk = M[i];
+      if (pk && partner(pk, i) == null && DUEL_CL.singles(v).includes(pk)) { L.mateColor = pk; toast(`${pk} 짝 말을 놓을 빈 칸을 눌러요`); DUEL_CL.draw(d); return; }
       if (pk) { L.paths[pk] = [i]; L.draw = { k: pk, end: partner(pk, i) }; }
       else if (L.draw) { const p = L.paths[L.draw.k]; const at = p.indexOf(i); if (at >= 0) p.length = at + 1; else if (!extend(i)) return; }
       else { // 이미 그린 선의 끝을 다시 잡아 이어 그리기
-        const k = Object.keys(L.paths).find((x) => { const p = L.paths[x]; return p[p.length - 1] === i && !v.pieces[i]; });
+        const k = Object.keys(L.paths).find((x) => { const p = L.paths[x]; return p[p.length - 1] === i && !M[i]; });
         if (!k) return; L.draw = { k, end: partner(k, L.paths[k][0]) };
       }
       L.drag = true; try { $('duelBoard').setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
@@ -5285,6 +5329,8 @@ const DUEL_CL = {
   },
   click(d, e) {
     const v = d.view; if (!v) return; const L = d.local, me = d.me;
+    const mt = e.target.closest('[data-mate]');
+    if (mt) { L.mateColor = L.mateColor === mt.dataset.mate ? null : mt.dataset.mate; L.draw = null; DUEL_CL.draw(d); return; }
     const col = e.target.closest('[data-col]');
     if (col && !col.disabled) { L.color = L.color === col.dataset.col ? null : col.dataset.col; DUEL_CL.draw(d); return; }
     const b = e.target.closest('button');
@@ -5293,8 +5339,14 @@ const DUEL_CL = {
       if (b.id === 'clPlace') { if (L.tent.length === v.need) { d.send({ t: 'place', items: L.tent.slice() }); L.tent = []; L.color = null; } return; }
       if (b.id === 'clDeclare') { if (confirm(v.solo ? '이 판은 이을 수 없다고 선언할까요?' : '상대가 놓은 판을 이을 수 없다고 선언할까요?')) d.send({ t: 'declare' }); return; }
       if (b.id === 'clGiveup') { if (confirm('증명을 포기할까요? 상대가 1점을 얻어요.')) d.send({ t: 'giveup' }); return; }
-      if (b.id === 'clReset') { L.paths = {}; L.draw = null; DUEL_CL.draw(d); return; }
-      if (b.id === 'clProve') { d.send({ t: 'proof', paths: L.paths }); return; }
+      if (b.id === 'clReset') { L.paths = {}; L.draw = null; L.mates = {}; L.mateColor = null; DUEL_CL.draw(d); return; }
+      if (b.id === 'clProve') {
+        if (DUEL_CL.proofErr(v, L)) return;
+        // 짝이 하나뿐인 색은 원래 말에서 시작하도록
+        const out = {};
+        Object.entries(L.paths).forEach(([k, p]) => { out[k] = v.pieces[p[0]] === k ? p.slice() : p.slice().reverse(); });
+        d.send({ t: 'proof', paths: out }); return;
+      }
       if (b.dataset.first) { d.send({ t: 'choose', first: b.dataset.first }); return; }
     }
     const cell = e.target.closest('.cl-cell[data-i]');
@@ -5409,6 +5461,133 @@ document.addEventListener('keydown', (e) => {
   DUEL_EQ.put(L, k); DUEL_EQ.draw(du); e.preventDefault();
 });
 ['down', 'move', 'up', 'cancel'].forEach((t) => $('duelBoard').addEventListener('pointer' + t, (e) => { if (du && DUELS[du.game].pointer) DUELS[du.game].pointer(du, e, t === 'cancel' ? 'up' : t); }));
+
+// =====================================================
+// 규칙 영상 (자동으로 넘어가는 장면 + 자막)
+// =====================================================
+function dmCjBoard(P, o = {}) {
+  const at = {}; P.forEach((p) => (at[p.r * 6 + p.c] = p));
+  const tg = new Set((o.tg || []).map(([r, c]) => r * 6 + c)), last = o.last ? o.last[0] * 6 + o.last[1] : -1;
+  let g = '';
+  for (let i = 0; i < 30; i++) {
+    const r = Math.floor(i / 6), c = i % 6, p = at[i];
+    g += `<div class="cj-cell${r === 2 && (c === 0 || c === 5) ? ' hm' : ''}${tg.has(i) ? ' tg' : ''}${i === last ? ' last' : ''}">${p ? `<span class="cj-pc s${p.s}${p.k ? ' king' : ''}${o.sel === p.id ? ' sel' : ''}">${p.k ? '♛' : ''}</span>` : ''}</div>`;
+  }
+  return `<div class="cj-board dm-cjb">${g}</div>`;
+}
+const dmCjRow = (cards) => `<div class="cj-row dm-cjr">${cards.map((x) => (x === null ? cjCardFace(null) : x === '' ? '<div class="cj-card empty"></div>' : typeof x === 'string' ? cjCardFace(x) : cjCardFace(x.k, x.cls || ''))).join('')}</div>`;
+const dmCj = (top, P, o, bottom, mid) => `<div class="dm-cj"><span class="dm-lbl b">파랑</span>${dmCjRow(top)}${dmCjBoard(P, o)}${dmCjRow(bottom)}<span class="dm-lbl r">빨강 (나)</span>${mid ? `<div class="dm-banner">${mid}</div>` : ''}</div>`;
+function dmClBoard(R, C, pieces, o = {}) {
+  const tint = {}; Object.entries(o.paths || {}).forEach(([k, p]) => p.forEach((i) => (tint[i] = k)));
+  const mates = o.mates || {}, last = new Set(o.last || []);
+  let cells = '';
+  for (let i = 0; i < R * C; i++) {
+    const k = pieces[i], mk = Object.keys(mates).find((x) => mates[x] === i);
+    cells += `<div class="cl-cell${tint[i] ? ' path' : ''}${last.has(i) ? ' last' : ''}" ${tint[i] ? `style="--pc:${CL.COLORS[tint[i]]}"` : ''}>${k ? clPiece(k) : mk ? clPiece(mk).replace('class="cl-pc', 'class="cl-pc mate') : ''}</div>`;
+  }
+  let svg = '';
+  Object.entries(o.paths || {}).forEach(([k, p]) => { if (p.length > 1) svg += `<polyline points="${p.map((i) => `${(i % C) + 0.5},${Math.floor(i / C) + 0.5}`).join(' ')}" stroke="${CL.COLORS[k]}"/>`; });
+  return `<div class="dm-cl">${o.top ? `<div class="dm-who">${o.top}</div>` : ''}<div class="cl-board" style="--R:${R};--C:${C}">${cells}<svg class="cl-svg" viewBox="0 0 ${C} ${R}" preserveAspectRatio="none">${svg}</svg></div>${o.banner ? `<div class="dm-banner">${o.banner}</div>` : ''}</div>`;
+}
+const DEMOS = {
+  cj() {
+    const F = [], P0 = CJ.startPieces(), mv = (P, id, r, c) => P.filter((p) => !(p.r === r && p.c === c) || p.id === id).map((p) => (p.id === id ? { ...p, r, c } : p));
+    const back5 = [null, null, null, null, null], empty5 = ['', '', '', '', ''];
+    const tgOf = (P, side, card, id) => CJ.movesFor(P, side, card).filter((m) => m.id === id).map((m) => [m.r, m.c]);
+    F.push({ d: 3200, cap: '6×5 판에서 각자 <b>큰 말(♛) 1개, 작은 말 3개</b>로 시작해요. 빨강은 왼쪽, 파랑은 오른쪽이에요.', html: dmCj(empty5, P0, {}, empty5) });
+    F.push({ d: 3600, cap: '말에는 정해진 움직임이 없어요. <b>행마 카드</b>대로 움직여요. 가운데 동물이 말 위치, 회색 칸이 갈 수 있는 곳이에요.', html: `<div class="dm-cards">${CJ.KEYS.map((k) => cjCardFace(k)).join('')}</div>` });
+    const order = ['monkey', 'giraffe', 'rat', 'elephant', 'horse'];
+    [2, 4, 5].forEach((n, j) => F.push({ d: j === 2 ? 2600 : 1300, cap: '카드 5장을 쓸 <b>순서대로 몰래</b> 배치해요. (후공은 첫 배치 때 4장만)', html: `<div class="dm-cards">${CJ.KEYS.map((k) => { const at = order.indexOf(k); return at < n ? cjCardFace(k, 'picked').replace(/<\/div>$/, `<em>${at + 1}</em></div>`) : cjCardFace(k); }).join('')}</div>` }));
+    let P = P0;
+    F.push({ d: 3000, cap: '첫 카드만 서로 공개돼요. 나는 <b>원숭이</b>, 상대는 <b>말</b> 카드!', html: dmCj([{ k: 'horse', cls: 'cur' }, null, null, null, null], P, {}, [{ k: 'monkey', cls: 'cur' }, 'giraffe', 'rat', 'elephant', 'horse'].map((x, i) => (i ? { k: x, cls: 'next' } : x))) });
+    F.push({ d: 2600, cap: '내 차례: <b>원숭이</b>(주변 8칸). 움직일 말을 고르면 갈 수 있는 칸이 보여요.', html: dmCj([{ k: 'horse', cls: 'cur' }, null, null, null, null], P, { sel: 3, tg: tgOf(P, 0, 'monkey', 3) }, [{ k: 'monkey', cls: 'cur' }, { k: 'giraffe', cls: 'next' }, { k: 'rat', cls: 'next' }, { k: 'elephant', cls: 'next' }, { k: 'horse', cls: 'next' }]) });
+    P = mv(P, 3, 2, 2);
+    F.push({ d: 2400, cap: '한 칸 앞으로! 쓴 카드는 내려가고 다음 카드(<b>기린</b>)가 공개돼요.', html: dmCj([{ k: 'horse', cls: 'cur' }, null, null, null, null], P, { last: [2, 2] }, [{ k: 'monkey', cls: 'used' }, { k: 'giraffe', cls: 'cur' }, { k: 'rat', cls: 'next' }, { k: 'elephant', cls: 'next' }, { k: 'horse', cls: 'next' }]) });
+    F.push({ d: 2400, cap: '상대 차례: <b>말</b> 카드(체스의 나이트). 다른 말을 뛰어넘을 수 있어요.', html: dmCj([{ k: 'horse', cls: 'cur' }, null, null, null, null], P, { sel: 7, tg: tgOf(P, 1, 'horse', 7) }, [{ k: 'monkey', cls: 'used' }, { k: 'giraffe', cls: 'cur' }, { k: 'rat', cls: 'next' }, { k: 'elephant', cls: 'next' }, { k: 'horse', cls: 'next' }]) });
+    P = mv(P, 7, 3, 2);
+    const top2 = [{ k: 'horse', cls: 'used' }, { k: 'rat', cls: 'cur' }, null, null, null], bot2 = [{ k: 'monkey', cls: 'used' }, { k: 'giraffe', cls: 'cur' }, { k: 'rat', cls: 'next' }, { k: 'elephant', cls: 'next' }, { k: 'horse', cls: 'next' }];
+    F.push({ d: 2200, cap: '파랑 말이 내 앞까지 왔어요.', html: dmCj(top2, P, { last: [3, 2] }, bot2) });
+    F.push({ d: 2600, cap: '내 차례: <b>기린</b>(상하좌우 2칸). 상대 말이 있는 칸으로 가면…', html: dmCj(top2, P, { sel: 2, tg: tgOf(P, 0, 'giraffe', 2) }, bot2) });
+    P = mv(P, 2, 3, 2);
+    F.push({ d: 2600, cap: '<b>잡았어요!</b> 상대 말이 있는 칸으로 가면 그 말을 없애요.', html: dmCj(top2, P, { last: [3, 2] }, [{ k: 'monkey', cls: 'used' }, { k: 'giraffe', cls: 'used' }, { k: 'rat', cls: 'cur' }, { k: 'elephant', cls: 'next' }, { k: 'horse', cls: 'next' }]) });
+    let Q = [{ s: 0, r: 2, c: 3, k: 1, id: 0 }, { s: 0, r: 1, c: 1, k: 0, id: 1 }, { s: 1, r: 0, c: 4, k: 1, id: 4 }, { s: 1, r: 4, c: 4, k: 0, id: 6 }];
+    const botE = [{ k: 'rat', cls: 'used' }, { k: 'giraffe', cls: 'cur' }, { k: 'monkey', cls: 'next' }, { k: 'horse', cls: 'next' }, { k: 'elephant', cls: 'next' }];
+    F.push({ d: 2800, cap: '라운드 승리 조건 ① 상대 <b>큰 말을 잡거나</b>, ② 내 큰 말이 <b>상대 큰 말의 시작 칸</b>(테두리 칸)에 들어가면 이겨요.', html: dmCj([{ k: 'elephant', cls: 'used' }, { k: 'monkey', cls: 'cur' }, null, null, null], Q, { sel: 0, tg: tgOf(Q, 0, 'giraffe', 0) }, botE) });
+    Q = mv(Q, 0, 2, 5);
+    F.push({ d: 3000, cap: '내 큰 말이 상대 시작 칸에 도착! <b>라운드 승리</b>', html: dmCj([{ k: 'elephant', cls: 'used' }, { k: 'monkey', cls: 'cur' }, null, null, null], Q, { last: [2, 5] }, botE, '🏆 라운드 승리') });
+    F.push({ d: 4200, cap: '카드를 다 쓰면 3분 안에 다시 5장을 배치해요. 90초 안에 못 움직이면 <b>상대가 내 말을 대신</b> 움직여요. 3라운드 중 <b>2번 먼저</b> 이기면 승리!', html: dmCj(back5, CJ.startPieces(), {}, back5) });
+    return F;
+  },
+  cl() {
+    const R = 6, C = 6, F = [], P = {};
+    const A = [0, 1, 2, 3, 4, 5], B = [11, 17, 23, 22, 21, 20], Cc = [6, 12, 18, 24, 30, 31], D = [7, 8, 9, 10, 16, 15];
+    F.push({ d: 3600, cap: '같은 색 말 두 개를 <b>상하좌우 칸을 따라</b> 이어요. 경로는 양 끝 말까지 <b>6칸 이상</b>이어야 해요.', html: dmClBoard(R, C, { 0: 'A', 5: 'A' }, { paths: { A } }) });
+    F.push({ d: 3000, cap: '경로끼리 <b>겹치거나</b> 다른 말을 <b>지나가면</b> 안 돼요.', html: dmClBoard(R, C, { 0: 'A', 5: 'A', 11: 'B', 20: 'B' }, { paths: { A, B } }) });
+    P[0] = 'A';
+    F.push({ d: 2600, cap: '두 사람이 번갈아 말을 놓아요. <b>첫 차례는 1개</b>.', html: dmClBoard(R, C, { ...P }, { last: [0], top: '🔴 내 차례' }) });
+    P[11] = 'B'; P[7] = 'D';
+    F.push({ d: 2600, cap: '그다음부터는 <b>서로 다른 색 2개</b>씩 놓아요.', html: dmClBoard(R, C, { ...P }, { last: [11, 7], top: '🔵 상대 차례' }) });
+    P[5] = 'A'; P[6] = 'C';
+    F.push({ d: 2400, cap: '이을 수 있는 판이 되도록 조심해서 놓아요.', html: dmClBoard(R, C, { ...P }, { last: [5, 6], top: '🔴 내 차례' }) });
+    P[20] = 'B'; P[15] = 'D';
+    F.push({ d: 2600, cap: '상대가 B, D를 놓았어요. 이 판, 정말 이을 수 있을까요?', html: dmClBoard(R, C, { ...P }, { last: [20, 15], top: '🔵 상대 차례' }) });
+    F.push({ d: 3000, cap: '이을 수 없다고 생각하면 내 차례에 <b>불가능 선언</b>!', html: dmClBoard(R, C, { ...P }, { banner: '🚨 불가능 선언!' }) });
+    F.push({ d: 3400, cap: '방금 놓은 사람이 <b>5분 안에 증명</b>해야 해요. 짝이 하나뿐인 색(C)은 먼저 <b>짝 말을 놓고</b> 이어요.', html: dmClBoard(R, C, { ...P }, { mates: { C: 31 }, top: '🔵 상대가 증명 중' }) });
+    F.push({ d: 1600, cap: '말에서 시작해 칸을 따라 끌면 선이 그려져요.', html: dmClBoard(R, C, { ...P }, { mates: { C: 31 }, paths: { A: A.slice(0, 3) }, top: '🔵 상대가 증명 중' }) });
+    F.push({ d: 1600, cap: '말에서 시작해 칸을 따라 끌면 선이 그려져요.', html: dmClBoard(R, C, { ...P }, { mates: { C: 31 }, paths: { A }, top: '🔵 상대가 증명 중' }) });
+    F.push({ d: 1600, cap: '하나씩 겹치지 않게…', html: dmClBoard(R, C, { ...P }, { mates: { C: 31 }, paths: { A, D }, top: '🔵 상대가 증명 중' }) });
+    F.push({ d: 1600, cap: '하나씩 겹치지 않게…', html: dmClBoard(R, C, { ...P }, { mates: { C: 31 }, paths: { A, D, B }, top: '🔵 상대가 증명 중' }) });
+    F.push({ d: 3000, cap: '모두 이어졌어요! <b>증명 성공</b> → 증명한 사람이 1점.', html: dmClBoard(R, C, { ...P }, { mates: { C: 31 }, paths: { A, D, B, C: Cc }, banner: '✅ 증명 성공' }) });
+    F.push({ d: 4000, cap: '증명하지 못하면 <b>선언한 사람이 1점</b>. 3분 안에 말을 못 놓아도 그 라운드는 져요. <b>3점</b>을 먼저 얻으면 승리!', html: dmClBoard(R, C, {}, {}) });
+    return F;
+  },
+  eq() {
+    const ans = [...'7×1-3=6-2'], mine = [...'12+3=4+11'], F = [], H = [];
+    const st = (rows, input, reveal, banner) => `<div class="dm-eq"><span class="du-cap">상대의 정답 수식</span>${eqTiles(reveal ? ans : Array(9).fill('?'), null, 'mine')}<span class="du-cap">내 답안</span>${rows.map(([g, r]) => eqTiles([...g], r)).join('') || '<div class="eq-row miss">아직 없어요</div>'}${input != null ? `<div class="eq-in">${eqTiles([...input], null, 'input')}</div>` : ''}${banner ? `<div class="dm-banner">${banner}</div>` : ''}</div>`;
+    F.push({ d: 3600, cap: '각자 5분 안에 <b>9칸짜리 정답 수식</b>을 몰래 만들어요. 등호(=)가 있고 계산이 맞아야 해요.', html: `<div class="dm-eq"><span class="du-cap">내 정답 수식 (예)</span>${eqTiles(mine, null, 'mine')}<span class="note">12 + 3 = 4 + 11 → 15 = 15 ✓</span></div>` });
+    F.push({ d: 1200, cap: '차례마다 상대 수식을 추리해 9칸을 채워 내요.', html: st(H, '1+2+') });
+    F.push({ d: 1800, cap: '차례마다 상대 수식을 추리해 9칸을 채워 내요.', html: st(H, '1+2+3=6+0') });
+    const g = (s) => [s, EQ.judge([...s], ans)];
+    H.push(g('1+2+3=6+0'));
+    F.push({ d: 4200, cap: '칸마다 색으로 알려줘요. <b style="color:#2fa84f">초록</b> 자리까지 맞음 · <b style="color:#f0c419">노랑</b> 있지만 다른 자리 · <b style="color:#d7303a">빨강</b> 없음', html: st(H) });
+    H.push(g('8^=4976+7'));
+    F.push({ d: 3400, cap: '답안은 계산이 안 맞아도 괜찮아요. 많은 숫자·기호를 넣어 <b>힌트를 모으는</b> 것도 방법이에요.', html: st(H) });
+    H.push(g('6×1-2=4+0'));
+    F.push({ d: 3200, cap: '힌트를 모아 범위를 좁혀요. ×, -, = 자리가 맞았어요!', html: st(H) });
+    H.push(g('7×1-3=6-2'));
+    F.push({ d: 3600, cap: '모든 칸이 초록이면 <b>승리</b>! 둘이 같은 차례에 맞히면 새 수식으로 재경기해요.', html: st(H, null, true, '🎉 정답!') });
+    F.push({ d: 3600, cap: '<b>어려움</b>은 정답 수식과 매 답안을 5분 안에 내야 해요. ^는 거듭제곱이고 ×÷보다 먼저 계산해요.', html: `<div class="dm-eq">${eqTiles([...'2^3+1=9+0'], null, 'mine')}<span class="note">2³ + 1 = 9 ✓</span></div>` });
+    return F;
+  },
+};
+function demoHtml(g) {
+  if (!DEMOS[g]) return '';
+  return `<div class="dm" data-demo="${g}"><div class="dm-head"><b>▶ 영상으로 보기</b><span class="dm-n"></span></div><div class="dm-stage"></div><div class="dm-cap"></div>
+    <div class="dm-bar"><button type="button" class="dm-prev" aria-label="이전">⏮</button><button type="button" class="dm-play" aria-label="재생/멈춤">❚❚</button><button type="button" class="dm-next" aria-label="다음">⏭</button><i class="dm-prog"><em></em></i></div></div>`;
+}
+let dmTimer = null;
+function demoMount(root) {
+  clearTimeout(dmTimer); dmTimer = null;
+  const el = root.querySelector('[data-demo]'); if (!el) return;
+  const F = DEMOS[el.dataset.demo]();
+  let i = 0, playing = true;
+  const stage = el.querySelector('.dm-stage'), cap = el.querySelector('.dm-cap'), prog = el.querySelector('.dm-prog em'), btn = el.querySelector('.dm-play'), n = el.querySelector('.dm-n');
+  const total = F.reduce((a, f) => a + f.d, 0);
+  const alive = () => document.body.contains(el) && !$('modal').hidden;
+  const show = () => {
+    stage.innerHTML = F[i].html; cap.innerHTML = F[i].cap; n.textContent = `${i + 1} / ${F.length}`;
+    const done = F.slice(0, i).reduce((a, f) => a + f.d, 0);
+    prog.style.transition = 'none'; prog.style.width = (done / total) * 100 + '%'; void prog.offsetWidth;
+    if (playing) { prog.style.transition = `width ${F[i].d}ms linear`; prog.style.width = ((done + F[i].d) / total) * 100 + '%'; }
+  };
+  const loop = () => { clearTimeout(dmTimer); if (!playing) return; dmTimer = setTimeout(() => { if (!alive()) return; i = (i + 1) % F.length; show(); loop(); }, F[i].d); };
+  const go = (k) => { i = (k + F.length) % F.length; show(); loop(); };
+  btn.onclick = () => { playing = !playing; btn.textContent = playing ? '❚❚' : '▶'; show(); loop(); };
+  el.querySelector('.dm-prev').onclick = () => go(i - 1);
+  el.querySelector('.dm-next').onclick = () => go(i + 1);
+  stage.onclick = () => btn.click();
+  show(); loop();
+}
 
 // ---------- 시작 ----------
 if (ONLY_GAME) {
