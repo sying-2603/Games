@@ -2979,6 +2979,9 @@ const BLOG = {
   code: 'https://m.blog.naver.com/sying925/224484035287',
   fence: 'https://m.blog.naver.com/sying925/224488261131',
   sym: 'https://m.blog.naver.com/sying925/224494450350',
+  cj: 'https://blog.naver.com/sying925/224505454394',
+  cl: 'https://blog.naver.com/sying925/224505454394',
+  eq: 'https://blog.naver.com/sying925/224505454394',
 };
 const blogLink = (g, cls = '') => (BLOG[g] ? `<a class="blog-link ${cls}" href="${BLOG[g]}" target="_blank" rel="noopener">🐞 ${GAMES[g].name} 버그 제보 · 의견 남기기 ↗</a>` : '');
 const DUEL_GAMES = Object.keys(GAMES).filter((g) => GAMES[g].duel); // 직접 판을 완성하는 게임 (라운드 끝에 결과 비교)
@@ -5124,7 +5127,7 @@ function soloDuelFinish() {
   setTimeout(() => modal(`<h2>${title}</h2>${D.resultHtml(du, v)}
     <div class="next-box"><p class="next-cap">${esc(G.levelLabel)} 난이도를 골라 다시 하기</p>
       <div class="next-lv">${G.levels.map((l) => `<button class="btn${l.v === p.tier ? ' primary' : ''}" type="button" data-next="${l.v}"><span class="st">${l.stars}</span>${l.name}</button>`).join('')}</div></div>
-    <div class="row" style="justify-content:center"><button class="btn ghost" data-close type="button">판 보기</button><button class="btn ghost" id="mHome" type="button">홈으로</button></div>`, (el) => {
+    <div class="row" style="justify-content:center"><button class="btn ghost" data-close type="button">판 보기</button><button class="btn ghost" id="mHome" type="button">홈으로</button></div>${blogLink(solo.game, 'res-blog')}`, (el) => {
     el.querySelectorAll('[data-next]').forEach((bt) => (bt.onclick = () => { closeModal(); startSolo(solo.game, G.makeSeed(+bt.dataset.next)); }));
     el.querySelector('#mHome').onclick = () => $('btnHome').click();
   }), 700);
