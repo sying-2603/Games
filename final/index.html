@@ -5003,7 +5003,7 @@ const RF = (() => {
       { t: '족보가 높은 사람이 이겨요. <b>스트레이트 플러시 > 포카드 > 풀하우스 > 플러시 > 스트레이트 > 트리플 > 투페어 > 원페어 > 하이카드</b>. 무늬로는 비교하지 않아요.' },
     ],
     cj: [
-      { t: '가로 6 × 세로 5 판. 각자 <b>큰 말(♛) 1개, 작은 말 3개</b>로 시작해요. 내 말은 항상 파랑, 상대 말은 빨강으로 보여요.', f: `<div class="cj-board rf-cj">${(() => { const P = CJ.startPieces(), at = {}; P.forEach((p) => (at[p.r * 6 + p.c] = p)); let g = ''; for (let i = 0; i < 30; i++) { const p = at[i]; g += `<div class="cj-cell${i === 12 || i === 17 ? ' hm' : ''}">${p ? `<span class="cj-pc s${1 - p.s}${p.k ? ' king' : ''}">${p.k ? '♛' : ''}</span>` : ''}</div>`; } return g; })()}</div>` },
+      { t: '가로 6 × 세로 5 판. 각자 <b>큰 말(♛) 1개, 작은 말 3개</b>로 시작해요. 내 말은 항상 파랑으로 왼쪽, 상대 말은 빨강으로 오른쪽에 보여요.', f: `<div class="cj-board rf-cj">${(() => { const P = CJ.startPieces(), at = {}; P.forEach((p) => (at[p.r * 6 + p.c] = p)); let g = ''; for (let i = 0; i < 30; i++) { const p = at[i]; g += `<div class="cj-cell${i === 12 || i === 17 ? ' hm' : ''}">${p ? `<span class="cj-pc s${1 - p.s}${p.k ? ' king' : ''}">${p.k ? '♛' : ''}</span>` : ''}</div>`; } return g; })()}</div>` },
       { t: '행마 카드 5장. 가운데 동물이 말 위치, <b>회색 칸</b>이 갈 수 있는 곳이에요. 다른 말을 뛰어넘을 수 있어요.', f: `<div class="cj-row rf-cjc">${CJ.KEYS.map((k) => cjCardFace(k)).join('')}</div>` },
       { t: '쓸 카드 <b>순서를 몰래</b> 정해요. 지금 쓸 카드만 상대에게 공개돼요. 다 쓰면 3분 안에 다시 5장을 배치해요.', f: `<div class="cj-row rf-cjc">${cjCardFace('rat', 'cur')}${cjCardFace(null)}${cjCardFace(null)}${cjCardFace(null)}${cjCardFace(null)}</div>` },
       { t: '상대 말이 있는 칸으로 가면 그 말을 잡아요. <b>상대 큰 말을 잡거나</b>, 내 큰 말이 <b>상대 큰 말의 시작 칸</b>에 들어가면 라운드 승리! 3라운드 2선승.' },
@@ -5206,8 +5206,8 @@ const DUEL_CJ = {
     const targets = L.sel != null ? new Set(moves.filter((m) => m.id === L.sel).map((m) => m.r * 6 + m.c)) : new Set();
     const lastTo = v.last && v.last.mv ? v.last.mv.r * 6 + v.last.mv.c : -1;
     let cells = '';
-    for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) {
-      const i = r * 6 + c, p = pieceAt[i];
+    for (let r = 0; r < 5; r++) for (let x = 0; x < 6; x++) {
+      const c = mySide === 1 ? 5 - x : x, i = r * 6 + c, p = pieceAt[i]; // 내 말이 항상 왼쪽에 오도록 좌우 뒤집어 그림
       const home = (r === 2 && (c === 0 || c === 5)) ? ' hm' : '';
       let cls = `cj-cell${home}${targets.has(i) ? ' tg' : ''}${i === lastTo ? ' last' : ''}`;
       let inner = '';
@@ -5576,7 +5576,7 @@ const DEMOS = {
     const F = [], P0 = CJ.startPieces(), mv = (P, id, r, c) => P.filter((p) => !(p.r === r && p.c === c) || p.id === id).map((p) => (p.id === id ? { ...p, r, c } : p));
     const back5 = [null, null, null, null, null], empty5 = ['', '', '', '', ''];
     const tgOf = (P, side, card, id) => CJ.movesFor(P, side, card).filter((m) => m.id === id).map((m) => [m.r, m.c]);
-    F.push({ d: 3200, cap: '6×5 판에서 각자 <b>큰 말(♛) 1개, 작은 말 3개</b>로 시작해요. 내 말은 항상 파랑, 상대 말은 빨강이에요.', html: dmCj(empty5, P0, {}, empty5) });
+    F.push({ d: 3200, cap: '6×5 판에서 각자 <b>큰 말(♛) 1개, 작은 말 3개</b>로 시작해요. 내 말은 항상 파랑(왼쪽), 상대 말은 빨강(오른쪽)이에요.', html: dmCj(empty5, P0, {}, empty5) });
     F.push({ d: 3600, cap: '말에는 정해진 움직임이 없어요. <b>행마 카드</b>대로 움직여요. 가운데 동물이 말 위치, 회색 칸이 갈 수 있는 곳이에요.', html: `<div class="dm-cards">${CJ.KEYS.map((k) => cjCardFace(k)).join('')}</div>` });
     const order = ['monkey', 'giraffe', 'rat', 'elephant', 'horse'];
     [2, 4, 5].forEach((n, j) => F.push({ d: j === 2 ? 2600 : 1300, cap: '카드 5장을 쓸 <b>순서대로 몰래</b> 배치해요. (후공은 첫 배치 때 4장만)', html: `<div class="dm-cards">${CJ.KEYS.map((k) => { const at = order.indexOf(k); return at < n ? cjCardFace(k, 'picked').replace(/<\/div>$/, `<em>${at + 1}</em></div>`) : cjCardFace(k); }).join('')}</div>` }));
