@@ -5101,7 +5101,7 @@ const RF = (() => {
       { t: '족보가 높은 사람이 이겨요. <b>스트레이트 플러시 > 포카드 > 풀하우스 > 플러시 > 스트레이트 > 트리플 > 투페어 > 원페어 > 하이카드</b>. 무늬로는 비교하지 않아요.' },
     ],
     cj: [
-      { t: '가로 6 × 세로 5 판. 각자 <b>큰 말(♛) 1개, 작은 말 3개</b>로 시작해요. 빨강은 왼쪽, 파랑은 오른쪽.', f: `<div class="cj-board rf-cj">${(() => { const P = CJ.startPieces(), at = {}; P.forEach((p) => (at[p.r * 6 + p.c] = p)); let g = ''; for (let i = 0; i < 30; i++) { const p = at[i]; g += `<div class="cj-cell${i === 12 || i === 17 ? ' hm' : ''}">${p ? `<span class="cj-pc s${p.s}${p.k ? ' king' : ''}">${p.k ? '♛' : ''}</span>` : ''}</div>`; } return g; })()}</div>` },
+      { t: '가로 6 × 세로 5 판. 각자 <b>큰 말(♛) 1개, 작은 말 3개</b>로 시작해요. 내 말은 항상 파랑, 상대 말은 빨강으로 보여요.', f: `<div class="cj-board rf-cj">${(() => { const P = CJ.startPieces(), at = {}; P.forEach((p) => (at[p.r * 6 + p.c] = p)); let g = ''; for (let i = 0; i < 30; i++) { const p = at[i]; g += `<div class="cj-cell${i === 12 || i === 17 ? ' hm' : ''}">${p ? `<span class="cj-pc s${1 - p.s}${p.k ? ' king' : ''}">${p.k ? '♛' : ''}</span>` : ''}</div>`; } return g; })()}</div>` },
       { t: '행마 카드 5장. 가운데 동물이 말 위치, <b>회색 칸</b>이 갈 수 있는 곳이에요. 다른 말을 뛰어넘을 수 있어요.', f: `<div class="cj-row rf-cjc">${CJ.KEYS.map((k) => cjCardFace(k)).join('')}</div>` },
       { t: '쓸 카드 <b>순서를 몰래</b> 정해요. 지금 쓸 카드만 상대에게 공개돼요. 다 쓰면 3분 안에 다시 5장을 배치해요.', f: `<div class="cj-row rf-cjc">${cjCardFace('rat', 'cur')}${cjCardFace(null)}${cjCardFace(null)}${cjCardFace(null)}${cjCardFace(null)}</div>` },
       { t: '상대 말이 있는 칸으로 가면 그 말을 잡아요. <b>상대 큰 말을 잡거나</b>, 내 큰 말이 <b>상대 큰 말의 시작 칸</b>에 들어가면 라운드 승리! 3라운드 2선승.' },
@@ -5295,7 +5295,7 @@ const DUEL_CJ = {
     const mine = v.pub[me], his = v.pub[opp], mySide = v.p.indexOf(me);
     if (!mine.need && L.order == null && mine.cur == null) L.order = null;
     if (mine.need && L.order && L.sentRound === v.round && L.sentLeft === 0) { /* 다시 배치해야 함 */ }
-    const colorName = mySide === 0 ? '빨강' : '파랑';
+    const colorName = '파랑', cs = (s) => (s === mySide ? 1 : 0); // 화면 기준: 나는 항상 파랑, 상대는 빨강
     let html = dTop(v, me, opp, `R${v.round} · 2선승`) + duelClock(d, v);
     // 판
     const pieceAt = {}; v.pieces.forEach((p) => (pieceAt[p.r * 6 + p.c] = p));
@@ -5312,7 +5312,7 @@ const DUEL_CJ = {
       const home = (r === 2 && (c === 0 || c === 5)) ? ' hm' : '';
       let cls = `cj-cell${home}${targets.has(i) ? ' tg' : ''}${i === lastTo ? ' last' : ''}`;
       let inner = '';
-      if (p) inner = `<span class="cj-pc s${p.s}${p.k ? ' king' : ''}${movable.has(p.id) ? ' can' : ''}${L.sel === p.id ? ' sel' : ''}" data-pid="${p.id}">${p.k ? '♛' : ''}</span>`;
+      if (p) inner = `<span class="cj-pc s${cs(p.s)}${p.k ? ' king' : ''}${movable.has(p.id) ? ' can' : ''}${L.sel === p.id ? ' sel' : ''}" data-pid="${p.id}">${p.k ? '♛' : ''}</span>`;
       cells += `<div class="${cls}" data-i="${i}">${inner}</div>`;
     }
     // 카드 줄
@@ -5327,19 +5327,19 @@ const DUEL_CJ = {
     } else if (v.step === 'show') hint = v.rw ? (v.rw === me ? '🎉 이번 라운드 승리!' : '이번 라운드는 졌어요') : '무승부 라운드 (다시 해요)';
     else if (v.step === 'end') hint = '경기 끝';
     html += `<div class="cj-wrap">
-      <div class="cj-side opp"><span class="du-cap">${esc(duelName(opp))} · ${mySide === 0 ? '파랑' : '빨강'}</span>${hisRow}</div>
+      <div class="cj-side opp"><span class="du-cap">${esc(duelName(opp))} · 빨강</span>${hisRow}</div>
       <div class="cj-board">${cells}</div>
       <div class="cj-side me"><span class="du-cap">${d.watch ? esc(duelName(me)) : '나'} · ${colorName} (♛ 큰 말)</span>${myRow}</div>
     </div><p class="du-hint">${hint}</p>`;
     if (mine.need) {
       const n = mine.n;
-      html += `<div class="cj-pick sd${mySide}">${CJ.KEYS.map((k) => { const at = L.draft.indexOf(k); return cjCardFace(k, at >= 0 ? 'picked' : '', `data-ck="${k}"`).replace(/<\/div>$/, (at >= 0 ? `<em>${at + 1}</em>` : '') + '</div>'); }).join('')}</div>`;
+      html += `<div class="cj-pick sd1">${CJ.KEYS.map((k) => { const at = L.draft.indexOf(k); return cjCardFace(k, at >= 0 ? 'picked' : '', `data-ck="${k}"`).replace(/<\/div>$/, (at >= 0 ? `<em>${at + 1}</em>` : '') + '</div>'); }).join('')}</div>`;
       $('duelCtl').innerHTML = `<button class="btn ghost" id="cjClear" type="button">다시</button><button class="btn ghost" id="cjRand" type="button">무작위</button><button class="btn primary" id="cjDone" type="button" ${L.draft.length === n ? '' : 'disabled'}>배치 완료 (${L.draft.length}/${n})</button>`;
     } else $('duelCtl').innerHTML = '';
     $('duelBoard').innerHTML = html;
   },
   cardRow(d, cid, mine) {
-    const v = d.view, pub = v.pub[cid], L = d.local, sd = ` sd${v.p.indexOf(cid)}`;
+    const v = d.view, pub = v.pub[cid], L = d.local, sd = ` sd${cid === d.me ? 1 : 0}`;
     if (pub.need) return `<div class="cj-row${sd}">${Array.from({ length: 5 }, () => '<div class="cj-card empty"></div>').join('')}</div>`;
     const n = pub.used.length + pub.left;
     const out = [];
@@ -5654,12 +5654,12 @@ function dmCjBoard(P, o = {}) {
   let g = '';
   for (let i = 0; i < 30; i++) {
     const r = Math.floor(i / 6), c = i % 6, p = at[i];
-    g += `<div class="cj-cell${r === 2 && (c === 0 || c === 5) ? ' hm' : ''}${tg.has(i) ? ' tg' : ''}${i === last ? ' last' : ''}">${p ? `<span class="cj-pc s${p.s}${p.k ? ' king' : ''}${o.sel === p.id ? ' sel' : ''}">${p.k ? '♛' : ''}</span>` : ''}</div>`;
+    g += `<div class="cj-cell${r === 2 && (c === 0 || c === 5) ? ' hm' : ''}${tg.has(i) ? ' tg' : ''}${i === last ? ' last' : ''}">${p ? `<span class="cj-pc s${1 - p.s}${p.k ? ' king' : ''}${o.sel === p.id ? ' sel' : ''}">${p.k ? '♛' : ''}</span>` : ''}</div>`;
   }
   return `<div class="cj-board dm-cjb">${g}</div>`;
 }
 const dmCjRow = (cards) => `<div class="cj-row dm-cjr">${cards.map((x) => (x === null ? cjCardFace(null) : x === '' ? '<div class="cj-card empty"></div>' : typeof x === 'string' ? cjCardFace(x) : cjCardFace(x.k, x.cls || ''))).join('')}</div>`;
-const dmCj = (top, P, o, bottom, mid) => `<div class="dm-cj"><span class="dm-lbl b">파랑</span>${dmCjRow(top)}${dmCjBoard(P, o)}${dmCjRow(bottom)}<span class="dm-lbl r">빨강 (나)</span>${mid ? `<div class="dm-banner">${mid}</div>` : ''}</div>`;
+const dmCj = (top, P, o, bottom, mid) => `<div class="dm-cj"><span class="dm-lbl r">빨강</span>${dmCjRow(top)}${dmCjBoard(P, o)}${dmCjRow(bottom)}<span class="dm-lbl b">파랑 (나)</span>${mid ? `<div class="dm-banner">${mid}</div>` : ''}</div>`;
 function dmClBoard(R, C, pieces, o = {}) {
   const tint = {}; Object.entries(o.paths || {}).forEach(([k, p]) => p.forEach((i) => (tint[i] = k)));
   const mates = o.mates || {}, last = new Set(o.last || []);
@@ -5677,7 +5677,7 @@ const DEMOS = {
     const F = [], P0 = CJ.startPieces(), mv = (P, id, r, c) => P.filter((p) => !(p.r === r && p.c === c) || p.id === id).map((p) => (p.id === id ? { ...p, r, c } : p));
     const back5 = [null, null, null, null, null], empty5 = ['', '', '', '', ''];
     const tgOf = (P, side, card, id) => CJ.movesFor(P, side, card).filter((m) => m.id === id).map((m) => [m.r, m.c]);
-    F.push({ d: 3200, cap: '6×5 판에서 각자 <b>큰 말(♛) 1개, 작은 말 3개</b>로 시작해요. 빨강은 왼쪽, 파랑은 오른쪽이에요.', html: dmCj(empty5, P0, {}, empty5) });
+    F.push({ d: 3200, cap: '6×5 판에서 각자 <b>큰 말(♛) 1개, 작은 말 3개</b>로 시작해요. 내 말은 항상 파랑, 상대 말은 빨강이에요.', html: dmCj(empty5, P0, {}, empty5) });
     F.push({ d: 3600, cap: '말에는 정해진 움직임이 없어요. <b>행마 카드</b>대로 움직여요. 가운데 동물이 말 위치, 회색 칸이 갈 수 있는 곳이에요.', html: `<div class="dm-cards">${CJ.KEYS.map((k) => cjCardFace(k)).join('')}</div>` });
     const order = ['monkey', 'giraffe', 'rat', 'elephant', 'horse'];
     [2, 4, 5].forEach((n, j) => F.push({ d: j === 2 ? 2600 : 1300, cap: '카드 5장을 쓸 <b>순서대로 몰래</b> 배치해요. (후공은 첫 배치 때 4장만)', html: `<div class="dm-cards">${CJ.KEYS.map((k) => { const at = order.indexOf(k); return at < n ? cjCardFace(k, 'picked').replace(/<\/div>$/, `<em>${at + 1}</em></div>`) : cjCardFace(k); }).join('')}</div>` }));
@@ -5689,7 +5689,7 @@ const DEMOS = {
     F.push({ d: 2400, cap: '상대 차례: <b>말</b> 카드(체스의 나이트). 다른 말을 뛰어넘을 수 있어요.', html: dmCj([{ k: 'horse', cls: 'cur' }, null, null, null, null], P, { sel: 7, tg: tgOf(P, 1, 'horse', 7) }, [{ k: 'monkey', cls: 'used' }, { k: 'giraffe', cls: 'cur' }, { k: 'rat', cls: 'next' }, { k: 'elephant', cls: 'next' }, { k: 'horse', cls: 'next' }]) });
     P = mv(P, 7, 3, 2);
     const top2 = [{ k: 'horse', cls: 'used' }, { k: 'rat', cls: 'cur' }, null, null, null], bot2 = [{ k: 'monkey', cls: 'used' }, { k: 'giraffe', cls: 'cur' }, { k: 'rat', cls: 'next' }, { k: 'elephant', cls: 'next' }, { k: 'horse', cls: 'next' }];
-    F.push({ d: 2200, cap: '파랑 말이 내 앞까지 왔어요.', html: dmCj(top2, P, { last: [3, 2] }, bot2) });
+    F.push({ d: 2200, cap: '빨강 말이 내 앞까지 왔어요.', html: dmCj(top2, P, { last: [3, 2] }, bot2) });
     F.push({ d: 2600, cap: '내 차례: <b>기린</b>(상하좌우 2칸). 상대 말이 있는 칸으로 가면…', html: dmCj(top2, P, { sel: 2, tg: tgOf(P, 0, 'giraffe', 2) }, bot2) });
     P = mv(P, 2, 3, 2);
     F.push({ d: 2600, cap: '<b>잡았어요!</b> 상대 말이 있는 칸으로 가면 그 말을 없애요.', html: dmCj(top2, P, { last: [3, 2] }, [{ k: 'monkey', cls: 'used' }, { k: 'giraffe', cls: 'used' }, { k: 'rat', cls: 'cur' }, { k: 'elephant', cls: 'next' }, { k: 'horse', cls: 'next' }]) });
