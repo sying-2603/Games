@@ -196,6 +196,10 @@ body.playing .chat-list { height: 54px; font-size: 12.5px; gap: 2px; }
 .num-in { width: 72px; text-align: center; font-weight: 700; font-size: 17px; flex: none !important; }
 .chip.final { background: #f5c518; color: #1a1408; font-weight: 800; }
 .chip.watch { background: #3a4a6a; color: #dfe8ff; }
+.watch-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin: 2px 0 8px; font-size: 13px; } .watch-bar[hidden] { display: none; }
+.watch-bar .wb-cap { color: #b9c4dc; margin-right: 2px; }
+.watch-bar .wb { border: 1px solid #4a5a7a; background: #26304a; color: #dfe8ff; border-radius: 999px; padding: 5px 12px; font: inherit; cursor: pointer; }
+.watch-bar .wb.on { background: #3d6fd6; border-color: #3d6fd6; color: #fff; font-weight: 700; cursor: default; }
 #viewGame.watching #board { pointer-events: none; }
 #viewGame.watching #codeCtl, #viewGame.watching #fenceCtl, #viewGame.watching #symCtl, #viewGame.watching #pokerCtl, #viewGame.watching #gradCtl, #viewGame.watching #duelCtl, #viewGame.watching #btnClearMemo, #viewGame.watching #btnZoom { display: none !important; }
 .skip-btn.on { box-shadow: inset 0 0 0 2px var(--copper); color: var(--copper); }
@@ -678,6 +682,7 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
       <div class="chips" id="pzMeta"></div>
       <div class="scores" id="scoreRow" hidden></div>
     </div>
+    <div class="watch-bar" id="watchBar" hidden></div>
     <div class="board" id="board">
       <div class="code-board" id="codeBoard">
         <div class="cards-area" id="cardsArea"><div class="cards" id="cards"></div></div>
@@ -2995,7 +3000,13 @@ const BOARD_GAMES = ['fence', 'sym'];
 const FINAL_ORDER = ['cj', 'cl', 'eq']; // 결승전 따라하기 순서
 const NO_LIMIT_GAMES = ['code', 'fence', 'sym']; // 누군가 풀어야 끝나는 게임: 대결에서는 시간 제한 없이 '판 바꾸기' 투표
 let myRole = 'play'; // 방에서 참가자(play) / 관전(obs)
+let watchCid = null, lastViewer = null, liveLast = '', liveApplied = ''; // 관전: 지금 보고 있는 참가자
 const iWatch = (s) => !!(s && asArr(s.obs).some((o) => o.cid === myCid));
+// 화면에 그릴 사람: 참가자는 나, 관전자는 고른 참가자 (없으면 첫 번째 참가자)
+function viewerCid(s) {
+  if (!iWatch(s)) return myCid;
+  const ps = asArr(s.players); return ((ps.find((p) => p.cid === watchCid) || ps[0]) || {}).cid;
+}
 const DUEL_IDS = ['cj', 'cl', 'eq'];
 // 게임별 블로그 게시물 (버그 제보 · 의견). 없으면 버튼을 숨긴다
 const BLOG = {
@@ -4145,6 +4156,7 @@ function hostState() {
     chat: host.chat && host.chat.length ? host.chat : null,
     players: host.players.map((p) => ({ cid: p.cid, name: p.name, score: p.score })),
     obs: (host.obs || []).map((o) => ({ cid: o.cid, name: o.name })),
+    live: host.phase === 'play' && (host.obs || []).length && host.live && host.liveKey === `${host.game}:${host.seed}` && Object.keys(host.live).length ? host.live : null,
     noLimit: NO_LIMIT_GAMES.includes(host.game) || null,
     skip: host.phase === 'play' && NO_LIMIT_GAMES.includes(host.game) && host.skip && host.skip.length ? host.skip : null,
     playMs: host.phase === 'play' && host.playStart ? now - host.playStart : null,
@@ -4215,6 +4227,13 @@ function hostOnMsg(m) {
     if (host.game === 'sym') { const pl = strToPl(m.pl, hostPuzzle().pieces.length); host.boards[m.cid] = pl ? plToStr(pl) : '-'; }
     else host.boards[m.cid] = String(m.edges || '').split(',').filter((x) => /^\d+$/.test(x)).slice(0, 2000).join(',');
     hostPush();
+  } else if (m.t === 'live') {
+    // 관전자에게 보여줄 참가자의 진행 중인 판
+    const lk = `${host.game}:${host.seed}`;
+    if (host.phase !== 'play' || `${m.g}:${m.seed}` !== lk || !host.players.some((p) => p.cid === m.cid)) return;
+    if (host.liveKey !== lk) { host.live = {}; host.liveKey = lk; }
+    host.live[m.cid] = String(m.d || '').slice(0, 3000);
+    if (!host.liveT) host.liveT = setTimeout(() => { if (host) { host.liveT = null; hostPush(); } }, 300);
   } else if (m.t === 'buzz') {
     if (host.game !== 'code' || host.phase !== 'play' || host.buzz || host.locked.includes(m.cid) || !host.players.find((p) => p.cid === m.cid)) return;
     host.buzz = { cid: m.cid, end: Date.now() + ANSWER_MS };
@@ -4584,13 +4603,17 @@ function onState(s) {
   const meIn = s.players.some((p) => p.cid === myCid) || watch;
   if (!meIn && !net.isHost && s.phase === 'lobby') net.send({ t: 'join', cid: myCid, name: myName(), role: myRole });
   $('viewGame').classList.toggle('watching', watch);
+  renderWatchBar(s, watch);
 
   if (s.phase === 'lobby') { renderLobby(s); return; }
   $('countdown').hidden = s.phase !== 'countdown';
+  const vc = viewerCid(s);
+  if (watch && vc !== lastViewer) lastSeed = null; // 다른 참가자를 고르면 그 사람 화면으로 다시 그린다
+  lastViewer = vc;
   if (s.seed && s.seed !== lastSeed) {
-    lastSeed = s.seed;
-    const viewer = watch ? (s.players[0] || {}).cid : myCid, noSend = () => {};
-    const p = GAMES[s.game].puzzle(s.seed), extra = (s.final ? `<span class="chip final">🏆 결승 ${s.round}/3</span>` : `<span class="chip">R${s.round} · ${s.target}승 선승</span>`) + (watch ? '<span class="chip watch">👀 관전 중</span>' : '');
+    lastSeed = s.seed; liveApplied = '';
+    const viewer = vc, noSend = () => {};
+    const p = GAMES[s.game].puzzle(s.seed), extra = (s.final ? `<span class="chip final">🏆 결승 ${s.round}/3</span>` : `<span class="chip">R${s.round} · ${s.target}승 선승</span>`) + (watch ? `<span class="chip watch">👀 ${esc(((s.players.find((x) => x.cid === vc)) || {}).name || '')} 관전 중</span>` : '');
     if (s.game === 'code') { renderCode(p, extra); $('buzzNote').hidden = true; }
     else if (s.game === 'poker') renderPoker(p, extra, (a) => sendOrHandle({ t: 'pick', cid: myCid, a }));
     else if (s.game === 'grad') { startGrad(viewer, watch ? noSend : (m) => sendOrHandle(m)); setMeta({ ...p, levelName: '1:1 대결', level: 2 }, extra); }
@@ -4608,8 +4631,9 @@ function onState(s) {
     if (s.dv) duelSetView(s.dv);
     else if (s.reveal && s.reveal.dv) duelSetView(s.reveal.dv);
   }
+  if (watch && s.phase === 'play') applyLive(s, vc);
   if (s.game === 'poker' && pk && s.reveal && s.reveal.res && pk.phase !== 'done') {
-    const mine = s.reveal.res[myCid];
+    const mine = s.reveal.res[vc];
     pk.sel = mine ? asArr(mine.a).map(Number) : []; pk.result = mine ? POKER.judge(pk.p, pk.sel) : null; pk.phase = 'done'; drawPoker();
     $('board').classList.add('lit');
   }
@@ -4618,13 +4642,13 @@ function onState(s) {
     else if (s.game === 'sym' && sym) {
       sym.frozen = true; sym.sel = -1; $('board').classList.add('lit');
       // 내가 만든 배치를 방장에게 보내 결과 비교 화면에 올린다
-      if (s.reveal.winner !== myCid) sendOrHandle({ t: 'board', cid: myCid, pl: plToStr(sym.pl) });
+      if (s.reveal.winner !== myCid && !watch) sendOrHandle({ t: 'board', cid: myCid, pl: plToStr(sym.pl) });
       drawSym();
     } else if (s.game === 'fence' && fence) {
       fence.frozen = true; $('board').classList.add('lit');
-      if (s.reveal.winner !== myCid) drawFence(fence.p.solution);
+      if (s.reveal.winner !== vc) drawFence(fence.p.solution);
       // 내가 그린 울타리를 방장에게 보내 결과 비교 화면에 올린다
-      if (s.reveal.winner !== myCid) sendOrHandle({ t: 'board', cid: myCid, edges: [...fence.on].join(',') });
+      if (s.reveal.winner !== myCid && !watch) sendOrHandle({ t: 'board', cid: myCid, edges: [...fence.on].join(',') });
     }
   }
   // 방장은 위에서 보낸 내 판이 바로 반영된 최신 상태(lastState)로 그린다
@@ -4635,6 +4659,51 @@ function onState(s) {
     if ((!s.buzz || s.buzz.cid !== myCid) && sheet) closeSheet();
   }
   if (s.phase === 'over') showOver(s);
+}
+// ---------- 관전: 참가자 골라 보기 ----------
+function renderWatchBar(s, watch) {
+  const el = $('watchBar'), on = watch && s.phase !== 'lobby' && s.phase !== 'over' && s.players.length > 0;
+  el.hidden = !on; if (!on) return;
+  const vc = viewerCid(s);
+  el.innerHTML = '<span class="wb-cap">👀 누구 화면을 볼까요?</span>' + s.players.map((p) => `<button type="button" class="wb${p.cid === vc ? ' on' : ''}" data-wc="${esc(p.cid)}">${esc(p.name)}</button>`).join('');
+}
+$('watchBar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-wc]'); if (!b || !lastState || b.classList.contains('on')) return;
+  watchCid = b.dataset.wc; onState(lastState);
+});
+// 참가자: 지금 내 판(메모·울타리·조각·고른 카드·배치 중인 숫자)을 관전자에게 보낸다
+function liveData(g) {
+  if (g === 'code' && puzzle) return marks.join('');
+  if (g === 'fence' && fence) return [...fence.on].join(',') + '|' + [...fence.x].join(',');
+  if (g === 'sym' && sym) return plToStr(sym.pl);
+  if (g === 'poker' && pk) return pk.sel.join(',') + (pk.sent ? '!' : '');
+  if (g === 'grad' && gd && !gd.placed) return gd.draft.map((x) => (x == null ? '' : x)).join(',');
+  return null;
+}
+setInterval(() => {
+  const s = lastState;
+  if (!net || !s || s.phase !== 'play' || iWatch(s) || !asArr(s.obs).length || !s.players.some((p) => p.cid === myCid)) { liveLast = ''; return; }
+  const d = liveData(s.game); if (d == null) return;
+  const key = `${s.game}:${s.seed}:${d}`; if (key === liveLast) return; liveLast = key;
+  sendOrHandle({ t: 'live', cid: myCid, g: s.game, seed: s.seed, d: 'v' + d });
+}, 600);
+// 관전자: 고른 참가자의 판을 그대로 그린다
+function applyLive(s, vc) {
+  const d = String((s.live || {})[vc] || '').slice(1), key = `${s.game}:${s.seed}:${vc}:${d}`;
+  if (key === liveApplied) return; liveApplied = key;
+  const nums = (x) => String(x || '').split(',').filter((y) => /^\d+$/.test(y)).map(Number);
+  if (s.game === 'code' && puzzle) {
+    const m = d.split('').map(Number); marks = marks.map((_, i) => (m[i] === 1 || m[i] === 2 ? m[i] : 0));
+    document.querySelectorAll('#cards .card').forEach((c) => { const i = +c.dataset.i; c.classList.toggle('out', marks[i] === 1); c.classList.toggle('pick', marks[i] === 2); });
+  } else if (s.game === 'fence' && fence) {
+    const [a, b] = d.split('|'); fence.on = new Set(nums(a)); fence.x = new Set(nums(b)); drawFence();
+  } else if (s.game === 'sym' && sym) {
+    sym.pl = strToPl(d, sym.p.pieces.length) || sym.p.start.map((x) => x.slice()); sym.sel = -1; drawSym();
+  } else if (s.game === 'poker' && pk && pk.phase !== 'done') {
+    pk.sel = nums(d.replace('!', '')).filter((i) => i < pk.p.grid.length).slice(0, 2); pk.sent = d.endsWith('!'); drawPoker();
+  } else if (s.game === 'grad' && gd && gd.view && gd.view.step === 'place' && !gd.placed) {
+    const a = d.split(','); gd.draft = Array.from({ length: 7 }, (_, i) => (a[i] == null || a[i] === '' ? null : Number(a[i]))); drawGrad();
+  }
 }
 function renderScores(s) {
   $('scoreRow').hidden = false;
