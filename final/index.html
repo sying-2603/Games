@@ -425,6 +425,13 @@ body.answering .board { box-shadow: inset 0 0 0 2px var(--copper), 0 12px 30px r
 .cj-card.used { opacity: .3; } .cj-card.cur { box-shadow: 0 0 0 3px #f5c518, 0 2px 0 rgba(0,0,0,.35); } .cj-card.next { opacity: .85; }
 .cj-card em { position: absolute; top: -8px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--copper); color: #1a1412; font-style: normal; font-weight: 800; display: grid; place-items: center; font-size: 12px; }
 .cj-card.picked { box-shadow: 0 0 0 3px var(--copper); }
+/* 카드도 내 말 색으로 (빨강 sd0 · 파랑 sd1) */
+.sd0 .cj-card:not(.back):not(.empty) { box-shadow: inset 0 0 0 3px #e2403e, 0 2px 0 rgba(0,0,0,.35); } .sd1 .cj-card:not(.back):not(.empty) { box-shadow: inset 0 0 0 3px #2f8ae0, 0 2px 0 rgba(0,0,0,.35); }
+.sd0 .cj-card.cur:not(.back) { box-shadow: inset 0 0 0 3px #e2403e, 0 0 0 3px #f5c518, 0 2px 0 rgba(0,0,0,.35); } .sd1 .cj-card.cur:not(.back) { box-shadow: inset 0 0 0 3px #2f8ae0, 0 0 0 3px #f5c518, 0 2px 0 rgba(0,0,0,.35); }
+.sd0 .cj-card.picked:not(.back):not(.empty) { box-shadow: inset 0 0 0 3px #e2403e, 0 0 0 4px var(--copper); } .sd1 .cj-card.picked:not(.back):not(.empty) { box-shadow: inset 0 0 0 3px #2f8ae0, 0 0 0 4px var(--copper); }
+.sd0 .cj-card b { color: #c22f2d; } .sd1 .cj-card b { color: #1f6fc0; }
+.sd1 .cj-card.back { background: repeating-linear-gradient(45deg, #2f7fd0 0 6px, #2468b0 6px 12px); }
+.sd0 .cj-card.empty { box-shadow: inset 0 0 0 2px rgba(226,64,62,.55); } .sd1 .cj-card.empty { box-shadow: inset 0 0 0 2px rgba(47,138,224,.55); }
 .cj-mini { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; align-self: center; }
 .cj-mini i { aspect-ratio: 1; background: #e4ddd0; font-style: normal; font-size: clamp(6px, 1.1cqi, 11px); display: grid; place-items: center; line-height: 1; }
 .cj-mini i.m { background: #8d8a86; } .cj-mini i.o { background: #fff; }
@@ -5225,14 +5232,14 @@ const DUEL_CJ = {
     </div><p class="du-hint">${hint}</p>`;
     if (mine.need) {
       const n = mine.n;
-      html += `<div class="cj-pick">${CJ.KEYS.map((k) => { const at = L.draft.indexOf(k); return cjCardFace(k, at >= 0 ? 'picked' : '', `data-ck="${k}"`).replace('</div></div>', '</div>' + (at >= 0 ? `<em>${at + 1}</em>` : '') + '</div>'); }).join('')}</div>`;
+      html += `<div class="cj-pick sd${mySide}">${CJ.KEYS.map((k) => { const at = L.draft.indexOf(k); return cjCardFace(k, at >= 0 ? 'picked' : '', `data-ck="${k}"`).replace(/<\/div>$/, (at >= 0 ? `<em>${at + 1}</em>` : '') + '</div>'); }).join('')}</div>`;
       $('duelCtl').innerHTML = `<button class="btn ghost" id="cjClear" type="button">다시</button><button class="btn ghost" id="cjRand" type="button">무작위</button><button class="btn primary" id="cjDone" type="button" ${L.draft.length === n ? '' : 'disabled'}>배치 완료 (${L.draft.length}/${n})</button>`;
     } else $('duelCtl').innerHTML = '';
     $('duelBoard').innerHTML = html;
   },
   cardRow(d, cid, mine) {
-    const v = d.view, pub = v.pub[cid], L = d.local;
-    if (pub.need) return `<div class="cj-row">${Array.from({ length: 5 }, () => '<div class="cj-card empty"></div>').join('')}</div>`;
+    const v = d.view, pub = v.pub[cid], L = d.local, sd = ` sd${v.p.indexOf(cid)}`;
+    if (pub.need) return `<div class="cj-row${sd}">${Array.from({ length: 5 }, () => '<div class="cj-card empty"></div>').join('')}</div>`;
     const n = pub.used.length + pub.left;
     const out = [];
     for (let k = 0; k < n; k++) {
@@ -5243,7 +5250,7 @@ const DUEL_CJ = {
       else out.push(isCur ? cjCardFace(pub.cur, 'cur') : cjCardFace(null));
     }
     while (out.length < 5) out.push('<div class="cj-card empty"></div>');
-    return `<div class="cj-row">${out.join('')}</div>`;
+    return `<div class="cj-row${sd}">${out.join('')}</div>`;
   },
   click(d, e) {
     const v = d.view; if (!v) return; const L = d.local, me = d.me;
